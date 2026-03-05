@@ -1,0 +1,9 @@
+/.DS_Store
+/.cursor
+/.venv
+/README_wardrobe_app.md
+/__pycache__
+/api.py
+/requirements.txt
+/wardrobe_app.py
+/wardrobe_data
