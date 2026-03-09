@@ -1,0 +1,42 @@
+[
+  {
+    "id": "1a887e73-ff0e-4193-92d7-0a28811707f3",
+    "name": "灰色上衣-20260303-191015",
+    "category": "bottom",
+    "color_name": "灰色",
+    "color_rgb": [
+      162,
+      135,
+      119
+    ],
+    "original_file": "05cdfa18_orig.png",
+    "cutout_file": "05cdfa18_cut.png",
+    "created_at": "2026-03-03T19:10:16",
+    "brand": "未设置",
+    "season": [
+      "夏"
+    ],
+    "wear_count": 0,
+    "last_worn": "2026-03-03T19:10:16"
+  },
+  {
+    "id": "8889b3a5-f676-493b-b857-2dadd5b56a34",
+    "name": "灰色上衣-20260305-143543",
+    "category": "top",
+    "color_name": "灰色",
+    "color_rgb": [
+      182,
+      161,
+      138
+    ],
+    "original_file": "d93a742f_orig.png",
+    "cutout_file": "d93a742f_cut.png",
+    "created_at": "2026-03-05T14:35:44",
+    "brand": "未设置",
+    "season": [
+      "全年"
+    ],
+    "wear_count": 0,
+    "last_worn": "2026-03-05T14:35:44"
+  }
+]
