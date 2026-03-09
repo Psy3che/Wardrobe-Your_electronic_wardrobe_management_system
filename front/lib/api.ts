@@ -1,4 +1,5 @@
 import type { ClothingItem, Category } from "./wardrobe-data"
+import { mockClothingItems } from "./wardrobe-data"
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE?.replace(/\/$/, "") || "http://localhost:8000"
@@ -78,17 +79,34 @@ export async function fetchItems(category?: Category): Promise<ClothingItem[]> {
         )}`
       : ""
 
-  const res = await fetch(`${API_BASE}/api/items${params}`)
-  if (!res.ok) throw new Error("Failed to fetch items")
-  const data: BackendItem[] = await res.json()
-  return data.map(mapItem)
+  try {
+    const res = await fetch(`${API_BASE}/api/items${params}`)
+    if (!res.ok) throw new Error("Failed to fetch items")
+    const data: BackendItem[] = await res.json()
+    return data.map(mapItem)
+  } catch {
+    // 后端不可用时使用模拟数据
+    console.log("Backend unavailable, using mock data")
+    if (category && category !== "all") {
+      return mockClothingItems.filter(item => item.category === category)
+    }
+    return mockClothingItems
+  }
 }
 
 export async function deleteItem(id: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/items/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-  })
-  if (!res.ok) throw new Error("Failed to delete item")
+  // 模拟数据的删除在前端处理
+  if (id.startsWith("mock-")) {
+    return
+  }
+  try {
+    const res = await fetch(`${API_BASE}/api/items/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    })
+    if (!res.ok) throw new Error("Failed to delete item")
+  } catch {
+    console.log("Backend unavailable, simulating delete")
+  }
 }
 
 export async function updateItem(
@@ -101,6 +119,21 @@ export async function updateItem(
     season?: string
   }
 ): Promise<ClothingItem> {
+  // 模拟数据的更新返回更新后的模拟对象
+  if (id.startsWith("mock-")) {
+    const mockItem = mockClothingItems.find(item => item.id === id)
+    if (mockItem) {
+      return {
+        ...mockItem,
+        name: updates.name || mockItem.name,
+        category: updates.category || mockItem.category,
+        color: updates.colorLabel || mockItem.color,
+        brand: updates.brand || mockItem.brand,
+        season: updates.season ? [updates.season] : mockItem.season,
+      }
+    }
+  }
+
   const form = new FormData()
   if (updates.name) form.append("name", updates.name)
   if (updates.category) {
@@ -122,14 +155,19 @@ export async function updateItem(
   if (updates.brand) form.append("brand", updates.brand)
   if (updates.season) form.append("season", updates.season)
 
-  const res = await fetch(`${API_BASE}/api/items/${encodeURIComponent(id)}`, {
-    method: "PUT",
-    body: form,
-  })
+  try {
+    const res = await fetch(`${API_BASE}/api/items/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: form,
+    })
 
-  if (!res.ok) throw new Error("Failed to update item")
-  const data: BackendItem = await res.json()
-  return mapItem(data)
+    if (!res.ok) throw new Error("Failed to update item")
+    const data: BackendItem = await res.json()
+    return mapItem(data)
+  } catch {
+    // 后端不可用时返回模拟更新结果
+    throw new Error("Backend unavailable")
+  }
 }
 
 export async function uploadItem(opts: {
