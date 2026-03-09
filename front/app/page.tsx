@@ -9,8 +9,14 @@ import { ClothingDetail } from "@/components/clothing-detail"
 import { AddClothingDialog } from "@/components/add-clothing-dialog"
 import { EditClothingDialog } from "@/components/edit-clothing-dialog"
 import { EmptyState } from "@/components/empty-state"
-import { categories, type Category, type ClothingItem } from "@/lib/wardrobe-data"
+import { OutfitRecommendation } from "@/components/outfit-recommendation"
+import { OutfitBuilder } from "@/components/outfit-builder"
+import { OutfitCollection } from "@/components/outfit-collection"
+import { WardrobeAnalytics } from "@/components/wardrobe-analytics"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { categories, type Category, type ClothingItem, type Outfit } from "@/lib/wardrobe-data"
 import { fetchItems, uploadItem, deleteItem, updateItem } from "@/lib/api"
+import { Shirt, Sparkles, Layers, PieChart, Palette } from "lucide-react"
 
 export default function WardrobePage() {
   const [items, setItems] = useState<ClothingItem[]>([])
@@ -21,6 +27,25 @@ export default function WardrobePage() {
   const [addOpen, setAddOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [loadError, setLoadError] = useState(false)
+  const [activeTab, setActiveTab] = useState("wardrobe")
+  const [outfits, setOutfits] = useState<Outfit[]>([])
+
+  // 从 localStorage 加载搭配数据
+  useEffect(() => {
+    const savedOutfits = localStorage.getItem("wardrobe-outfits")
+    if (savedOutfits) {
+      try {
+        setOutfits(JSON.parse(savedOutfits))
+      } catch (e) {
+        console.error("Failed to load outfits", e)
+      }
+    }
+  }, [])
+
+  // 保存搭配数据到 localStorage
+  useEffect(() => {
+    localStorage.setItem("wardrobe-outfits", JSON.stringify(outfits))
+  }, [outfits])
 
   const loadItems = useCallback(async () => {
     try {
@@ -121,6 +146,23 @@ export default function WardrobePage() {
     setEditOpen(true)
   }, [])
 
+  // 搭配相关处理函数
+  const handleSaveOutfit = useCallback((outfit: Outfit) => {
+    setOutfits(prev => [outfit, ...prev])
+  }, [])
+
+  const handleToggleOutfitFavorite = useCallback((outfitId: string) => {
+    setOutfits(prev =>
+      prev.map(outfit =>
+        outfit.id === outfitId ? { ...outfit, favorite: !outfit.favorite } : outfit
+      )
+    )
+  }, [])
+
+  const handleDeleteOutfit = useCallback((outfitId: string) => {
+    setOutfits(prev => prev.filter(outfit => outfit.id !== outfitId))
+  }, [])
+
   const handleItemUpdated = useCallback(async (updated: ClothingItem) => {
     try {
       const result = await updateItem(updated.id, {
@@ -149,52 +191,155 @@ export default function WardrobePage() {
         totalItems={items.length}
       />
 
-      <CategoryBar
-        categories={categories}
-        activeCategory={activeCategory}
-        onCategoryChange={setActiveCategory}
-        counts={categoryCounts}
-      />
+      {/* 功能导航标签 */}
+      <div className="sticky top-[73px] z-40 bg-background/80 backdrop-blur-md border-b border-border">
+        <div className="mx-auto max-w-7xl px-4 md:px-6">
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+            <TabsList className="w-full justify-start gap-1 h-12 bg-transparent p-0">
+              <TabsTrigger
+                value="wardrobe"
+                className="gap-2 data-[state=active]:bg-secondary px-4"
+              >
+                <Shirt className="h-4 w-4" />
+                <span className="hidden sm:inline">我的衣橱</span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="recommend"
+                className="gap-2 data-[state=active]:bg-secondary px-4"
+              >
+                <Sparkles className="h-4 w-4" />
+                <span className="hidden sm:inline">穿搭推荐</span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="builder"
+                className="gap-2 data-[state=active]:bg-secondary px-4"
+              >
+                <Palette className="h-4 w-4" />
+                <span className="hidden sm:inline">自由搭配</span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="collection"
+                className="gap-2 data-[state=active]:bg-secondary px-4"
+              >
+                <Layers className="h-4 w-4" />
+                <span className="hidden sm:inline">搭配收藏</span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="analytics"
+                className="gap-2 data-[state=active]:bg-secondary px-4"
+              >
+                <PieChart className="h-4 w-4" />
+                <span className="hidden sm:inline">衣柜分析</span>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
+      </div>
 
-      <WardrobeStats items={items} />
-
-      <main className="mx-auto max-w-7xl px-4 pb-12 md:px-6">
-        {loadError ? (
-          <div className="flex flex-col items-center justify-center gap-4 py-24 text-center">
-            <p className="text-muted-foreground">无法连接到后端服务，请确认后端已启动</p>
-            <code className="rounded bg-secondary px-3 py-1.5 text-sm text-foreground">
-              uvicorn api:app --reload
-            </code>
-            <button
-              onClick={loadItems}
-              className="mt-2 rounded-lg bg-primary px-5 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
-            >
-              重试
-            </button>
-          </div>
-        ) : filteredItems.length === 0 ? (
-          <EmptyState
-            message={
-              searchQuery
-                ? `没有找到 "${searchQuery}" 相关的衣物`
-                : "这个分类暂时还没有衣物"
-            }
+      {/* 根据选中的标签显示不同内容 */}
+      {activeTab === "wardrobe" && (
+        <>
+          <CategoryBar
+            categories={categories}
+            activeCategory={activeCategory}
+            onCategoryChange={setActiveCategory}
+            counts={categoryCounts}
           />
-        ) : (
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 md:gap-4 items-start">
-            {filteredItems.map((item) => (
-              <ClothingCard
-                key={item.id}
-                item={item}
-                onToggleFavorite={handleToggleFavorite}
-                onViewDetail={handleViewDetail}
-                onDelete={handleDeleteItem}
-                onEdit={handleEditItem}
+
+          <WardrobeStats items={items} />
+
+          <main className="mx-auto max-w-7xl px-4 pb-12 md:px-6">
+            {loadError ? (
+              <div className="flex flex-col items-center justify-center gap-4 py-24 text-center">
+                <p className="text-muted-foreground">无法连接到后端服务，请确认后端已启动</p>
+                <code className="rounded bg-secondary px-3 py-1.5 text-sm text-foreground">
+                  uvicorn api:app --reload
+                </code>
+                <button
+                  onClick={loadItems}
+                  className="mt-2 rounded-lg bg-primary px-5 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+                >
+                  重试
+                </button>
+              </div>
+            ) : filteredItems.length === 0 ? (
+              <EmptyState
+                message={
+                  searchQuery
+                    ? `没有找到 "${searchQuery}" 相关的衣物`
+                    : "这个分类暂时还没有衣物"
+                }
               />
-            ))}
+            ) : (
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 md:gap-4 items-start">
+                {filteredItems.map((item) => (
+                  <ClothingCard
+                    key={item.id}
+                    item={item}
+                    onToggleFavorite={handleToggleFavorite}
+                    onViewDetail={handleViewDetail}
+                    onDelete={handleDeleteItem}
+                    onEdit={handleEditItem}
+                  />
+                ))}
+              </div>
+            )}
+          </main>
+        </>
+      )}
+
+      {activeTab === "recommend" && (
+        <main className="mx-auto max-w-7xl px-4 py-6 pb-12 md:px-6">
+          <div className="mb-6">
+            <h2 className="text-xl font-semibold text-foreground font-serif">智能穿搭推荐</h2>
+            <p className="text-sm text-muted-foreground mt-1">
+              根据场合和天气为您推荐合适的穿搭组合
+            </p>
           </div>
-        )}
-      </main>
+          <OutfitRecommendation items={items} onSaveOutfit={handleSaveOutfit} />
+        </main>
+      )}
+
+      {activeTab === "builder" && (
+        <main className="mx-auto max-w-7xl px-4 py-6 pb-12 md:px-6">
+          <div className="mb-6">
+            <h2 className="text-xl font-semibold text-foreground font-serif">自由搭配</h2>
+            <p className="text-sm text-muted-foreground mt-1">
+              自由选择衣物创建属于您的穿搭组合
+            </p>
+          </div>
+          <OutfitBuilder items={items} onSaveOutfit={handleSaveOutfit} />
+        </main>
+      )}
+
+      {activeTab === "collection" && (
+        <main className="mx-auto max-w-7xl px-4 py-6 pb-12 md:px-6">
+          <div className="mb-6">
+            <h2 className="text-xl font-semibold text-foreground font-serif">搭配收藏</h2>
+            <p className="text-sm text-muted-foreground mt-1">
+              查看和管理您保存的所有穿搭组合
+            </p>
+          </div>
+          <OutfitCollection
+            outfits={outfits}
+            items={items}
+            onToggleFavorite={handleToggleOutfitFavorite}
+            onDeleteOutfit={handleDeleteOutfit}
+          />
+        </main>
+      )}
+
+      {activeTab === "analytics" && (
+        <main className="mx-auto max-w-7xl px-4 py-6 pb-12 md:px-6">
+          <div className="mb-6">
+            <h2 className="text-xl font-semibold text-foreground font-serif">衣柜分析</h2>
+            <p className="text-sm text-muted-foreground mt-1">
+              深入了解您的衣柜构成和穿着习惯
+            </p>
+          </div>
+          <WardrobeAnalytics items={items} />
+        </main>
+      )}
 
       <ClothingDetail
         item={selectedItem}
