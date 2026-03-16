@@ -1,12 +1,15 @@
 "use client"
 
 import { useState, useMemo } from "react"
-import { Sparkles, Sun, Cloud, Snowflake, Thermometer, RefreshCw, Heart, Briefcase, PartyPopper, Dumbbell, Users } from "lucide-react"
+import {
+  Sparkles, Sun, Cloud, Snowflake, Thermometer,
+  RefreshCw, Heart, Briefcase, PartyPopper, Dumbbell, Users, Info,
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import type { ClothingItem, Occasion, Weather, Outfit } from "@/lib/wardrobe-data"
-import { occasions, weathers, colorMatchRules } from "@/lib/wardrobe-data"
+import { occasions, weathers, colorMatchRules, categories } from "@/lib/wardrobe-data"
 
 interface OutfitRecommendationProps {
   items: ClothingItem[]
@@ -29,124 +32,140 @@ const weatherIcons: Record<Weather, React.ComponentType<{ className?: string }>>
   cold: Snowflake,
 }
 
+// 天气 → 适合的季节标签（匹配后端实际数据）
+const weatherSeasonMap: Record<Weather, string[]> = {
+  hot:  ["夏", "全年"],
+  warm: ["春", "秋", "夏", "全年"],
+  cool: ["秋", "春", "全年"],
+  cold: ["冬", "秋", "全年"],
+}
+
+// 场合 → 推荐分类优先级
+const occasionCategoryPriority: Record<Occasion, string[]> = {
+  casual: ["tops", "bottoms", "shoes", "outerwear", "accessories"],
+  work:   ["tops", "bottoms", "outerwear", "shoes", "bags"],
+  formal: ["dresses", "tops", "bottoms", "shoes", "bags", "accessories"],
+  sport:  ["tops", "bottoms", "shoes"],
+  date:   ["dresses", "tops", "bottoms", "shoes", "bags", "accessories"],
+  party:  ["dresses", "tops", "bottoms", "shoes", "accessories"],
+}
+
+function randomPick<T>(arr: T[]): T | null {
+  if (arr.length === 0) return null
+  return arr[Math.floor(Math.random() * arr.length)]
+}
+
+function pickByColor<T extends ClothingItem>(arr: T[], baseColor: string): T | null {
+  if (arr.length === 0) return null
+  const matching = colorMatchRules[baseColor] || []
+  const matched = arr.filter(i => matching.includes(i.color))
+  return matched.length > 0 ? randomPick(matched) : randomPick(arr)
+}
+
 export function OutfitRecommendation({ items, onSaveOutfit }: OutfitRecommendationProps) {
   const [selectedOccasion, setSelectedOccasion] = useState<Occasion>("casual")
   const [selectedWeather, setSelectedWeather] = useState<Weather>("warm")
   const [refreshKey, setRefreshKey] = useState(0)
+  const [saved, setSaved] = useState(false)
 
-  const recommendedOutfit = useMemo(() => {
-    if (items.length === 0) return null
+  const { outfit: recommendedOutfit, colorTips } = useMemo(() => {
+    if (items.length === 0) return { outfit: null, colorTips: [] }
 
-    // 根据天气筛选适合的季节
-    const seasonMap: Record<Weather, string[]> = {
-      hot: ["夏季", "春季"],
-      warm: ["春季", "秋季", "夏季"],
-      cool: ["秋季", "春季"],
-      cold: ["冬季", "秋季"],
-    }
+    const suitableSeasons = weatherSeasonMap[selectedWeather]
 
-    const suitableSeasons = seasonMap[selectedWeather]
-
-    // 筛选符合季节的衣物
-    const seasonalItems = items.filter(item =>
-      item.season.some(s => suitableSeasons.includes(s)) || item.season.includes("四季")
+    // 筛选季节合适的衣物
+    const seasonal = items.filter(item =>
+      item.season.some(s => suitableSeasons.includes(s))
     )
+    const pool = seasonal.length > 0 ? seasonal : items
 
-    // 按类别分组
-    const tops = seasonalItems.filter(i => i.category === "tops")
-    const bottoms = seasonalItems.filter(i => i.category === "bottoms")
-    const outerwear = seasonalItems.filter(i => i.category === "outerwear")
-    const dresses = seasonalItems.filter(i => i.category === "dresses")
-    const shoes = seasonalItems.filter(i => i.category === "shoes")
-    const accessories = seasonalItems.filter(i => i.category === "accessories")
+    const byCategory = (cat: string) => pool.filter(i => i.category === cat)
 
-    // 随机选择基础单品
-    const randomPick = <T,>(arr: T[]): T | null => {
-      if (arr.length === 0) return null
-      return arr[Math.floor(Math.random() * arr.length)]
-    }
+    const tops        = byCategory("tops")
+    const bottoms     = byCategory("bottoms")
+    const outerwear   = byCategory("outerwear")
+    const dresses     = byCategory("dresses")
+    const shoes       = byCategory("shoes")
+    const bags        = byCategory("bags")
+    const accessories = byCategory("accessories")
 
-    // 根据颜色搭配选择
-    const pickMatchingItem = <T extends ClothingItem>(arr: T[], baseColor: string): T | null => {
-      if (arr.length === 0) return null
-      const matchingColors = colorMatchRules[baseColor] || []
-      const matchingItems = arr.filter(item => matchingColors.includes(item.color))
-      if (matchingItems.length > 0) {
-        return randomPick(matchingItems)
-      }
-      return randomPick(arr)
-    }
-
-    // 构建搭配
     const outfit: ClothingItem[] = []
+    const tips: string[] = []
 
-    // 选择主要单品
-    if (selectedOccasion === "formal" || selectedOccasion === "date") {
-      // 正式或约会场合优先选择裙装
-      const dress = randomPick(dresses)
-      if (dress) {
-        outfit.push(dress)
-      } else {
-        const top = randomPick(tops)
-        if (top) {
-          outfit.push(top)
-          const bottom = pickMatchingItem(bottoms, top.color)
-          if (bottom) outfit.push(bottom)
-        }
-      }
+    // 1. 主体单品
+    const preferDress = selectedOccasion === "formal" || selectedOccasion === "date" || selectedOccasion === "party"
+    let baseColor = "黑色"
+
+    if (preferDress && dresses.length > 0) {
+      const dress = randomPick(dresses)!
+      outfit.push(dress)
+      baseColor = dress.color
     } else {
-      // 其他场合选择上下装
       const top = randomPick(tops)
       if (top) {
         outfit.push(top)
-        const bottom = pickMatchingItem(bottoms, top.color)
-        if (bottom) outfit.push(bottom)
+        baseColor = top.color
+        const bottom = pickByColor(bottoms, baseColor)
+        if (bottom) {
+          outfit.push(bottom)
+          if ((colorMatchRules[baseColor] || []).includes(bottom.color)) {
+            tips.push(`${top.color} × ${bottom.color} 是经典配色`)
+          }
+        }
       }
     }
 
-    // 冷天添加外套
-    if (selectedWeather === "cool" || selectedWeather === "cold") {
-      const baseColor = outfit[0]?.color || "黑色"
-      const outer = pickMatchingItem(outerwear, baseColor)
+    // 2. 外套（凉爽/寒冷天气，运动场合除外）
+    if ((selectedWeather === "cool" || selectedWeather === "cold") && selectedOccasion !== "sport") {
+      const outer = pickByColor(outerwear, baseColor)
       if (outer) outfit.push(outer)
     }
 
-    // 添加鞋子
-    const baseColor = outfit[0]?.color || "黑色"
-    const shoe = pickMatchingItem(shoes, baseColor)
+    // 3. 鞋子
+    const shoe = pickByColor(shoes, baseColor)
     if (shoe) outfit.push(shoe)
 
-    // 添加配饰
-    const accessory = randomPick(accessories)
-    if (accessory) outfit.push(accessory)
+    // 4. 包袋（正式/约会/派对场合）
+    if (["formal", "date", "party", "work"].includes(selectedOccasion)) {
+      const bag = pickByColor(bags, baseColor)
+      if (bag) outfit.push(bag)
+    }
 
-    return outfit
+    // 5. 配饰（运动场合不加）
+    if (selectedOccasion !== "sport") {
+      const acc = randomPick(accessories)
+      if (acc) outfit.push(acc)
+    }
+
+    return { outfit, colorTips: tips }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, selectedOccasion, selectedWeather, refreshKey])
 
   const handleRefresh = () => {
-    setRefreshKey(prev => prev + 1)
+    setRefreshKey(k => k + 1)
+    setSaved(false)
   }
 
-  const handleSaveOutfit = () => {
-    if (!recommendedOutfit || recommendedOutfit.length === 0 || !onSaveOutfit) return
-
-    const newOutfit: Outfit = {
+  const handleSave = () => {
+    if (!recommendedOutfit?.length || !onSaveOutfit) return
+    const occasionLabel = occasions.find(o => o.id === selectedOccasion)?.label || ""
+    const weatherLabel  = weathers.find(w => w.id === selectedWeather)?.label || ""
+    onSaveOutfit({
       id: `outfit-${Date.now()}`,
-      name: `${occasions.find(o => o.id === selectedOccasion)?.label}搭配`,
-      items: recommendedOutfit.map(item => item.id),
+      name: `${occasionLabel}·${weatherLabel}搭配`,
+      items: recommendedOutfit.map(i => i.id),
       occasion: selectedOccasion,
       weather: selectedWeather,
       favorite: false,
       createdAt: new Date().toISOString(),
       wearCount: 0,
-    }
-
-    onSaveOutfit(newOutfit)
+    })
+    setSaved(true)
   }
 
   if (items.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-12 text-center">
+      <div className="flex flex-col items-center justify-center py-16 text-center">
         <Sparkles className="h-12 w-12 text-muted-foreground mb-4" />
         <p className="text-muted-foreground">添加一些衣物后，我们将为您推荐搭配</p>
       </div>
@@ -159,18 +178,18 @@ export function OutfitRecommendation({ items, onSaveOutfit }: OutfitRecommendati
       <div className="space-y-3">
         <h3 className="text-sm font-medium text-foreground">选择场合</h3>
         <div className="flex flex-wrap gap-2">
-          {occasions.map((occasion) => {
-            const Icon = occasionIcons[occasion.id]
+          {occasions.map((occ) => {
+            const Icon = occasionIcons[occ.id]
             return (
               <Button
-                key={occasion.id}
-                variant={selectedOccasion === occasion.id ? "default" : "outline"}
+                key={occ.id}
+                variant={selectedOccasion === occ.id ? "default" : "outline"}
                 size="sm"
-                onClick={() => setSelectedOccasion(occasion.id)}
+                onClick={() => { setSelectedOccasion(occ.id); setSaved(false) }}
                 className="gap-2"
               >
                 <Icon className="h-4 w-4" />
-                {occasion.label}
+                {occ.label}
               </Button>
             )
           })}
@@ -181,19 +200,19 @@ export function OutfitRecommendation({ items, onSaveOutfit }: OutfitRecommendati
       <div className="space-y-3">
         <h3 className="text-sm font-medium text-foreground">选择天气</h3>
         <div className="flex flex-wrap gap-2">
-          {weathers.map((weather) => {
-            const Icon = weatherIcons[weather.id]
+          {weathers.map((w) => {
+            const Icon = weatherIcons[w.id]
             return (
               <Button
-                key={weather.id}
-                variant={selectedWeather === weather.id ? "default" : "outline"}
+                key={w.id}
+                variant={selectedWeather === w.id ? "default" : "outline"}
                 size="sm"
-                onClick={() => setSelectedWeather(weather.id)}
+                onClick={() => { setSelectedWeather(w.id); setSaved(false) }}
                 className="gap-2"
               >
                 <Icon className="h-4 w-4" />
-                <span>{weather.label}</span>
-                <span className="text-xs text-muted-foreground">({weather.tempRange})</span>
+                {w.label}
+                <span className="text-xs opacity-60">({w.tempRange})</span>
               </Button>
             )
           })}
@@ -206,48 +225,58 @@ export function OutfitRecommendation({ items, onSaveOutfit }: OutfitRecommendati
           <h3 className="text-sm font-medium text-foreground">推荐搭配</h3>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={handleRefresh}>
-              <RefreshCw className="h-4 w-4 mr-2" />
+              <RefreshCw className="h-4 w-4 mr-1.5" />
               换一套
             </Button>
             {onSaveOutfit && recommendedOutfit && recommendedOutfit.length > 0 && (
-              <Button size="sm" onClick={handleSaveOutfit}>
-                <Heart className="h-4 w-4 mr-2" />
-                保存搭配
+              <Button size="sm" onClick={handleSave} disabled={saved} className="gap-1.5">
+                <Heart className={cn("h-4 w-4", saved && "fill-current")} />
+                {saved ? "已保存" : "保存搭配"}
               </Button>
             )}
           </div>
         </div>
 
+        {/* 颜色搭配提示 */}
+        {colorTips.length > 0 && (
+          <div className="flex items-center gap-2 rounded-lg bg-secondary/60 px-3 py-2 text-xs text-muted-foreground">
+            <Info className="h-3.5 w-3.5 shrink-0" />
+            {colorTips[0]}
+          </div>
+        )}
+
         {recommendedOutfit && recommendedOutfit.length > 0 ? (
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
-            {recommendedOutfit.map((item) => (
-              <div
-                key={item.id}
-                className="relative overflow-hidden rounded-xl bg-card border border-border"
-              >
-                <div className="aspect-square overflow-hidden bg-secondary">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={item.image}
-                    alt={item.name}
-                    className="w-full h-full object-contain"
-                  />
-                </div>
-                <div className="p-3">
-                  <h4 className="text-sm font-medium text-foreground truncate">{item.name}</h4>
-                  <div className="mt-1 flex items-center gap-2">
-                    <Badge variant="secondary" className="text-xs">
-                      {item.color}
-                    </Badge>
-                    <span className="text-xs text-muted-foreground">{item.brand}</span>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {recommendedOutfit.map((item) => {
+              const catLabel = categories.find(c => c.id === item.category)?.label || ""
+              return (
+                <div
+                  key={item.id}
+                  className="overflow-hidden rounded-xl bg-card border border-border"
+                >
+                  <div className="aspect-[4/3] overflow-hidden bg-secondary">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={item.image}
+                      alt={item.name}
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                  <div className="p-3">
+                    <p className="text-sm font-medium text-foreground truncate">{item.name}</p>
+                    <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+                      <Badge variant="secondary" className="text-xs">{catLabel}</Badge>
+                      <span className="text-xs text-muted-foreground">{item.color}</span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center py-8 text-center rounded-xl bg-secondary/50">
-            <p className="text-muted-foreground">
+          <div className="flex flex-col items-center justify-center py-10 rounded-xl bg-secondary/50 text-center">
+            <Sparkles className="h-8 w-8 text-muted-foreground mb-3" />
+            <p className="text-sm text-muted-foreground">
               暂无合适的搭配，试试调整场合或天气条件
             </p>
           </div>

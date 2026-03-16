@@ -248,6 +248,20 @@ def image_path(file_name: str, cutout: bool = False) -> str:
 
 
 _cloth_session = None
+_human_session = None
+_general_session = None
+
+# 类别 → u2net_cloth_seg 的 cloth_category 参数
+_CATEGORY_TO_CLOTH_TYPE: Dict[str, Optional[str]] = {
+    "top":         "upper",
+    "outer":       "upper",
+    "dress":       "full",
+    "bottom":      "lower",
+    "shoes":       None,   # cloth_seg 不擅长鞋子，直接用通用模型
+    "bags":        None,
+    "accessories": None,
+    "other":       None,
+}
 
 
 def _keep_largest_component(arr: np.ndarray) -> np.ndarray:
@@ -261,61 +275,150 @@ def _keep_largest_component(arr: np.ndarray) -> np.ndarray:
 
     sizes = ndimage.sum(mask, labeled, range(1, num + 1))
     largest_label = int(np.argmax(sizes)) + 1
-    keep = (labeled == largest_label)
+    keep = labeled == largest_label
 
     out = arr.copy()
     out[~keep, 3] = 0
     return out
 
 
-def extract_clothing(img: Image.Image, category: str = None) -> Image.Image:
-    """衣物专属抠图：用 u2net_cloth_seg 保留衣物像素，去掉人体皮肤/其他服装。
+def _fill_holes(arr: np.ndarray) -> np.ndarray:
+    """对 alpha 通道做形态学闭运算，填补衣物内部小孔洞。"""
+    from scipy import ndimage
 
-    兜底策略：若 cloth_seg 检出像素过少（非人像图），退回标准去背景。
-    最终只保留面积最大的连通域，并做 tight crop。
+    alpha = arr[:, :, 3]
+    closed = ndimage.binary_fill_holes(alpha > 128).astype(np.uint8) * 255
+    out = arr.copy()
+    # 只填充原本就有前景的区域内的孔洞，不扩张边界
+    out[:, :, 3] = np.where(closed > 0, np.maximum(alpha, closed), alpha)
+    return out
+
+
+def _detect_person(img_rgb: Image.Image) -> bool:
+    """用 u2net_human_seg 判断图片中是否有人体（穿着照 vs 平铺/商品图）。"""
+    global _human_session
+    try:
+        if _human_session is None:
+            _human_session = new_session("u2net_human_seg")
+        masks = _human_session.predict(img_rgb)
+        if not masks:
+            return False
+        arr = np.array(masks[0])
+        ratio = (arr > 128).sum() / arr.size
+        return ratio > 0.05
+    except Exception:
+        return False
+
+
+def extract_clothing(img: Image.Image, category: str = None) -> Image.Image:
+    """三阶段精准抠图流程：
+
+    1. 人体检测：判断是穿着照还是平铺/商品图
+    2. 分支处理：
+       - 穿着照 + 服装类别 → u2net_cloth_seg（按上/下/全身分类）+ alpha matting
+       - 平铺/商品图 / 鞋包配饰 → u2net 通用模型 + alpha matting
+    3. 后处理：填孔 → 保留最大连通域 → tight crop → padding
     """
-    global _cloth_session
+    global _cloth_session, _general_session
 
     img_rgba = img.convert("RGBA")
-    orig_size = img_rgba.size  # (width, height)
+    img_rgb  = img.convert("RGB")
+    orig_size = img_rgba.size
+
+    cloth_type = _CATEGORY_TO_CLOTH_TYPE.get(category or "", None)
+    result: Optional[Image.Image] = None
 
     try:
-        if _cloth_session is None:
-            _cloth_session = new_session("u2net_cloth_seg")
+        # ── 阶段 1：检测是否有人体 ──────────────────────────────────────
+        has_person = _detect_person(img_rgb) if cloth_type is not None else False
 
-        cloth_out = remove(img_rgba, session=_cloth_session)
+        # ── 阶段 2a：穿着照 + 服装类别 → cloth_seg ─────────────────────
+        if has_person and cloth_type is not None:
+            if _cloth_session is None:
+                _cloth_session = new_session("u2net_cloth_seg")
 
-        # 确保输出与原图等尺寸（rembg 内部可能改变分辨率）
-        if cloth_out.size != orig_size:
-            cloth_out = cloth_out.resize(orig_size, Image.LANCZOS)
+            # 先用 only_mask 拿到原始 mask，评估质量
+            raw_mask = remove(
+                img_rgb,
+                session=_cloth_session,
+                only_mask=True,
+                post_process_mask=True,
+                cc=cloth_type,
+            )
+            mask_arr = np.array(raw_mask)
+            visible_ratio = (mask_arr > 128).sum() / mask_arr.size
 
-        cloth_arr = np.array(cloth_out)
-        visible_ratio = (cloth_arr[:, :, 3] > 0).sum() / cloth_arr[:, :, 3].size
+            if visible_ratio > 0.03:
+                # 用 alpha matting 获得柔和边缘
+                try:
+                    result = remove(
+                        img_rgb,
+                        session=_cloth_session,
+                        alpha_matting=True,
+                        alpha_matting_foreground_threshold=230,
+                        alpha_matting_background_threshold=20,
+                        alpha_matting_erode_size=8,
+                        post_process_mask=True,
+                        cc=cloth_type,
+                    )
+                except Exception:
+                    result = remove(
+                        img_rgb,
+                        session=_cloth_session,
+                        post_process_mask=True,
+                        cc=cloth_type,
+                    )
 
-        if visible_ratio > 0.03:
-            # 去除散落碎片，只保留最大连通域
-            cloth_arr = _keep_largest_component(cloth_arr)
-            result = Image.fromarray(cloth_arr)
-        else:
-            result = remove(img_rgba)
+        # ── 阶段 2b：平铺图 / 鞋包配饰 → 通用模型 ──────────────────────
+        if result is None:
+            if _general_session is None:
+                _general_session = new_session("u2net")
+
+            try:
+                result = remove(
+                    img_rgb,
+                    session=_general_session,
+                    alpha_matting=True,
+                    alpha_matting_foreground_threshold=240,
+                    alpha_matting_background_threshold=10,
+                    alpha_matting_erode_size=10,
+                    post_process_mask=True,
+                )
+            except Exception:
+                result = remove(img_rgb, session=_general_session, post_process_mask=True)
+
     except Exception:
+        # 最终兜底
         result = remove(img_rgba)
+
+    # 确保尺寸一致
+    if result.size != orig_size:
+        result = result.resize(orig_size, Image.LANCZOS)
+
+    # ── 阶段 3：后处理 ────────────────────────────────────────────────
+    arr = np.array(result.convert("RGBA"))
+
+    # 填补衣物内部孔洞
+    arr = _fill_holes(arr)
+
+    # 只保留最大连通域
+    arr = _keep_largest_component(arr)
+
+    result = Image.fromarray(arr)
 
     # tight crop 去掉透明边缘
     bbox = result.getbbox()
     if bbox:
         result = result.crop(bbox)
 
-    # 添加10%的padding，保持原始比例
+    # 添加 10% padding，保持视觉呼吸感
     w, h = result.size
-    pad_w = int(w * 0.1)
-    pad_h = int(h * 0.1)
-
+    pad_w = int(w * 0.10)
+    pad_h = int(h * 0.10)
     canvas = Image.new("RGBA", (w + pad_w * 2, h + pad_h * 2), (0, 0, 0, 0))
     canvas.paste(result, (pad_w, pad_h))
-    result = canvas
 
-    return result
+    return canvas
 
 
 def page_upload():
