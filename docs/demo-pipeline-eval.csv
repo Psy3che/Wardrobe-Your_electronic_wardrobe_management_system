@@ -1,0 +1,13 @@
+image,route,score,sharpness,brightness,mask_area,border_touch,seg_method,iou,enhance_mode,category,color,season,pending,t_quality_ms,t_seg_ms,t_enh_ms,t_rec_ms
+accessory-1.jpg,pass,0.821,12.73,196.4,0.153,0.128,grabcut,,,top,brown,autumn,category|season,5,581,0,22
+accessory-2.jpg,enhance,0.518,3.48,220.9,0.057,0,grabcut,,full,accessory,beige,all,category,2,840,925,17
+bag-1.jpg,pass,1.0,19.4,193.1,0.315,0,grabcut,,,skirt,khaki,spring,category|season,2,513,0,19
+bottom-1.jpg,pass,0.938,12.2,126.9,0.149,0.044,grabcut,,,accessory,black,all,category,2,792,0,15
+bottom-2.jpg,pass,0.882,17.41,181.3,0.23,0.084,grabcut,,,pants,gray,all,category|season,2,474,0,24
+dress-1.jpg,pass,1.0,15.05,193.2,0.221,0,grabcut,,,bag,olive,all,category,2,427,0,17
+outer-1.jpg,pass,1.0,10.74,174.6,0.265,0,grabcut,,,bag,brown,all,category,1,487,0,18
+shoe-1.jpg,pass,0.824,8.19,194.7,0.181,0,grabcut,,,shoes,white,all,category,2,2693,0,15
+shoe-2.jpg,pass,1.0,10.85,192.6,0.211,0,grabcut,,,top,black,spring,category|season,1,426,0,17
+top-1.jpg,enhance,0.766,7.09,185.9,0.235,0,grabcut,,full,shoes,beige,all,category,1,725,854,20
+top-2.jpg,enhance,0.532,6.18,209.0,0.047,0.102,grabcut,,full,pants,gray,all,category|season,2,591,3037,14
+top-3.jpg,pass,1.0,12.47,183.4,0.242,0,grabcut,,,bag,black,all,category,2,489,0,22

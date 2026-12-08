@@ -1,0 +1,87 @@
+# 数字衣橱管理系统 · Digital Wardrobe
+
+硕士论文 *Design and Implementation of a Digital Wardrobe Management System with Image-Based Clothing Organization*（德布勒森大学信息学院）的实现代码。按《数字衣橱管理系统软件需求规格说明书 V1.0》开发。
+
+```
+backend/   FastAPI 后端服务（课题要求的 web server-based service）：鉴权、数据、图像处理流水线、业务接口
+client/    Flutter 客户端：同一套代码构建 Web 与 iOS 两个产物，只通过 REST 接口访问后端
+deploy/    Nginx（HTTPS + 反向代理）、systemd、docker-compose 配置
+docs/      测试记录、需求追踪、流水线评估数据
+legacy/    早期原型（Streamlit / Next.js），仅作参考，不再维护
+```
+
+> Flutter 编译出的 Web 产物**不是后端**：它只是运行在浏览器里的界面，不负责数据持久化、鉴权或调用算法（规格 4.2）。
+
+## 快速开始
+
+### 1. 后端
+
+```bash
+cd backend
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env            # 修改 WARDROBE_SECRET_KEY
+uvicorn app.main:app --reload --port 8000
+```
+
+接口文档：<http://localhost:8000/docs>；隐私说明页：<http://localhost:8000/privacy>。
+
+开发期默认使用 SQLite 和 `backend/data/` 本地目录。部署时把 `WARDROBE_DATABASE_URL` 改成 PostgreSQL 即可，接口层不用改。
+
+测试：
+
+```bash
+python -m pytest -v
+```
+
+### 2. 客户端
+
+需要 Flutter ≥ 3.50。
+
+```bash
+cd client
+flutter pub get
+flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000      # Web 调试
+flutter build web --release --no-web-resources-cdn --dart-define=API_BASE_URL=https://api.example.com
+flutter build ios --release --dart-define=API_BASE_URL=https://api.example.com   # 需 macOS + Xcode
+flutter test
+```
+
+`--no-web-resources-cdn` 会把 CanvasKit 渲染器打包进产物，演示时不依赖外部 CDN。iOS 端可通过 TestFlight 或本地真机安装演示，最低支持 iOS 15。
+
+### 3. 演示
+
+登录后在"我的 → 导入示例衣物与穿搭"，一键导入 12 件示例衣物（完整走一遍图像处理流水线）、3 套搭配和穿着记录（FR-15）。
+
+## 图像处理流水线
+
+单张图片按 **接收与校验 → 质量判定 → 衣物分割 → 增强修复 → 属性识别 → 落库建档** 六步异步执行。每一步单独落库，某一步失败不会丢掉已完成步骤的结果。客户端轮询 `GET /jobs/{id}`，按步骤显示进度。
+
+| 环节 | 默认实现（CPU，任何环境可运行） | 可选深度模型（安装 `requirements-ml.txt` 并配置） |
+|---|---|---|
+| 质量判定 | 拉普拉斯方差（清晰度）、直方图（亮度/过曝）、蒙版面积与贴边程度（完整度），加权后分为三档：直接入库 / 建议增强 / 建议重拍 | — |
+| 分割 | 边缘背景色聚类 + Canny 边缘生成粗蒙版，再用 GrabCut 精修；支持手动框选 | SAM 提示式分割、rembg（U²-Net） |
+| 增强 · 基础档 | 自适应去噪 → 线性 RGB 曝光校正 + CLAHE → 超分 → 带阈值锐化，统一成正方形画布 | Real-ESRGAN 超分 |
+| 增强 · 完整档 | 只在蒙版内处理：修补反光高光、压平褶皱造成的中尺度明暗起伏，纹样边缘不动 | 扩散模型局部重绘（固定提示词模板与随机种子） |
+| 保真校验 | 比较蒙版内 rg 色度偏移（与曝光无关）和边缘结构相关性；超过阈值就作废，回退为 full → basic → 不增强 | 同左 |
+| 识别 | 颜色：Lab 空间 k-means 后匹配色卡；季节：类别 + 明度 + 纹理规则；类别：蒙版形状启发式（置信度上限 0.55，**一律标为待确认**） | ResNet50 微调（`scripts/train_classifier.py`） |
+
+增强只做复原、不做生成（规格 5.4）。界面会如实标注每张图是怎么来的（规格 6.4），未增强的图不会标成"已优化"。每次处理所用的方法、版本和参数都记录在 `processing_jobs` 表中，可追溯。
+
+主要配置项（`WARDROBE_` 前缀，完整列表见 `backend/app/config.py`）：
+
+- `ENHANCE_TIER`：`basic` / `full`
+- `SEGMENTER`：`auto` / `sam` / `rembg` / `grabcut`
+- `SAM_CHECKPOINT`、`RECOGNIZER_WEIGHTS`：模型权重路径
+- `JOB_TIMEOUT_SECONDS`：单张处理超时
+- `CONFIDENCE_THRESHOLD`：识别置信度阈值
+- 质量与保真阈值
+
+## 部署
+
+参见 `deploy/nginx.conf`：Nginx 托管 Web 静态资源、反向代理后端，并统一处理 TLS。后端用 `deploy/wardrobe-api.service` 常驻运行。也可以用 `deploy/docker-compose.yml` 在本地一键启动。
+
+## 文档
+
+- [需求追踪](docs/traceability.md)：每项需求对应的实现与测试
+- [测试记录](docs/test-report.md)：可作为论文附件

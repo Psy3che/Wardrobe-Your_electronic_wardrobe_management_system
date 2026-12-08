@@ -1,0 +1,81 @@
+"""集中配置（NFR-06）：模型版本、阈值、档位等均以环境变量 / .env 管理。
+
+所有变量以 ``WARDROBE_`` 为前缀，例如 ``WARDROBE_ENHANCE_TIER=full``。
+"""
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import List, Literal
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="WARDROBE_", env_file=".env", extra="ignore")
+
+    # --- 服务 ---
+    app_name: str = "Digital Wardrobe API"
+    database_url: str = f"sqlite:///{BACKEND_DIR / 'data' / 'wardrobe.db'}"
+    storage_dir: Path = BACKEND_DIR / "data" / "storage"
+    cors_origins: List[str] = ["*"]
+    log_level: str = "INFO"
+
+    # --- 鉴权（FR-01 / NFR-03）---
+    secret_key: str = "change-me-in-production-please-use-a-long-random-string"
+    access_token_minutes: int = 30
+    refresh_token_days: int = 14
+    min_password_length: int = 8
+
+    # --- 上传校验（FR-02）---
+    max_upload_mb: float = 15.0
+    max_batch_files: int = 20
+    min_image_side: int = 128
+    max_image_side: int = 2048  # 规范化后的最长边
+    allowed_formats: List[str] = ["JPEG", "PNG", "WEBP", "MPO"]
+
+    # --- 流水线 ---
+    job_timeout_seconds: float = 120.0  # 单张图片统一超时阈值（6.4）
+    segmenter: Literal["auto", "sam", "rembg", "grabcut"] = "auto"
+    sam_checkpoint: str = ""  # segment-anything 权重路径
+    sam_model_type: str = "vit_b"
+    enhance_tier: Literal["basic", "full"] = "basic"  # 6.2 两个档位
+    realesrgan_weights: str = ""  # 可选：Real-ESRGAN 权重
+    inpaint_backend: Literal["opencv", "diffusion"] = "opencv"
+    diffusion_model: str = "runwayml/stable-diffusion-inpainting"
+    diffusion_seed: int = 1234
+    recognizer_weights: str = ""  # 可选：ResNet50 微调权重（scripts/train_classifier.py 产出）
+
+    # --- 质量判定阈值（5.2）---
+    sharpness_good: float = 10.0  # 平滑后拉普拉斯方差（512 长边下）
+    sharpness_min: float = 4.5
+    brightness_low: float = 95.0
+    brightness_high: float = 232.0
+    overexposed_ratio_max: float = 0.35
+    completeness_min_area: float = 0.04
+    completeness_max_border_touch: float = 0.25
+    quality_pass_score: float = 0.70
+    quality_recapture_score: float = 0.35
+
+    # --- 保真校验（5.4）---
+    fidelity_max_color_shift: float = 2.0  # 蒙版内平均 rg 色度偏移上限（百分点）
+    fidelity_min_structure: float = 0.80  # 边缘结构相关性下限
+
+    # --- 识别（5.5）---
+    confidence_threshold: float = 0.60
+
+    # --- 闲置提醒（FR-13）---
+    idle_days: int = 60
+
+    @property
+    def storage_path(self) -> Path:
+        p = Path(self.storage_dir)
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

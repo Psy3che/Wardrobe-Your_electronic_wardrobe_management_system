@@ -1,0 +1,22 @@
+# 一键启动后端 + 已构建的 Web 客户端（本地演示用；生产环境见 nginx.conf）
+# 先构建客户端：cd client && flutter build web --release --no-web-resources-cdn --dart-define=API_BASE_URL=http://localhost:8000
+services:
+  api:
+    build: ../backend
+    environment:
+      WARDROBE_SECRET_KEY: ${WARDROBE_SECRET_KEY:-please-change-me-to-a-long-random-secret}
+      WARDROBE_ENHANCE_TIER: ${WARDROBE_ENHANCE_TIER:-basic}
+    volumes:
+      - wardrobe-data:/data
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+  web:
+    image: nginx:alpine
+    volumes:
+      - ../client/build/web:/usr/share/nginx/html:ro
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+volumes:
+  wardrobe-data:
