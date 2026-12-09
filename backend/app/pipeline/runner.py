@@ -284,11 +284,16 @@ class _Context:
         self.item.recognition_confidence = {k: round(v, 3) for k, v in r.confidence.items()}
         self.item.pending_fields = [f for f in r.pending if f not in known]
         if not self.item.name:
-            self.item.name = f"{COLOR_NAMES.get(r.color, '')}{CATEGORIES.get(r.category, '单品')}"
+            self.item.name = r.name_hint or f"{COLOR_NAMES.get(r.color, '')}{CATEGORIES.get(r.category, '单品')}"
         self._version("recognition", r.versions)
+        if "llm_error" in r.details:
+            self.notices.append(f"AI 识别暂不可用（{r.details['llm_error']}），已改用本地算法")
         self.db.commit()
-        return {"category": r.category, "color": r.color, "season": r.season,
-                "confidence": r.confidence, "pending": self.item.pending_fields}
+        out = {"category": r.category, "color": r.color, "season": r.season,
+               "confidence": r.confidence, "pending": self.item.pending_fields}
+        if "llm" in r.details:
+            out["llm"] = r.details["llm"]
+        return out
 
     def stage_persist(self) -> Dict:
         best = self.item.enhanced_image or self.item.cutout_image or self.item.original_image

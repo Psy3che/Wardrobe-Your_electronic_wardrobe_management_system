@@ -8,6 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import List, Literal
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -47,6 +48,15 @@ class Settings(BaseSettings):
     diffusion_model: str = "runwayml/stable-diffusion-inpainting"
     diffusion_seed: int = 1234
     recognizer_weights: str = ""  # 可选：ResNet50 微调权重（scripts/train_classifier.py 产出）
+    # 属性识别后端：auto = 设置了 ANTHROPIC_API_KEY 就用 Claude，否则用本地算法
+    recognizer: Literal["auto", "claude", "local"] = "auto"
+    claude_model: str = "claude-opus-5-5"
+    claude_effort: Literal["low", "medium", "high"] = "low"
+    claude_timeout_seconds: float = 30.0
+    # 也可写在 .env 中（pydantic-settings 不会把 .env 导出到进程环境，因此单独读取）
+    anthropic_api_key: str = Field(
+        default="", repr=False, validation_alias=AliasChoices("ANTHROPIC_API_KEY", "WARDROBE_ANTHROPIC_API_KEY")
+    )
 
     # --- 质量判定阈值（5.2）---
     sharpness_good: float = 10.0  # 平滑后拉普拉斯方差（512 长边下）

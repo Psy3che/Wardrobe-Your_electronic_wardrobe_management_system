@@ -7,7 +7,7 @@
 | FR-03 自动分割 | MUST | `pipeline/segmentation.py`（SAM / rembg / 传统兜底，羽化、填孔，多候选提示）；手动框选 `box_select_screen.dart` | `test_clear_image_passes_and_segments_well`（IoU > 0.9）、`test_reprocess_with_box_and_enhancement` |
 | FR-04 质量判定 | MUST | `pipeline/quality.py` | `test_clear_image_passes…`、`test_blurry_dark_image_routed_to_enhance`、`test_cropped_garment_routed_to_recapture`、`test_overexposed_image_routed_to_recapture` |
 | FR-05 增强与修复 | MUST | `pipeline/enhancement.py`（两档 + 保真校验与回退） | `test_enhancement_improves_and_passes_fidelity`、`test_fidelity_rejects_color_change_and_pattern_tampering` |
-| FR-06 属性识别 | MUST | `pipeline/recognition.py`；`scripts/train_classifier.py` | `test_color_recognition`、`test_heuristic_category_is_marked_pending` |
+| FR-06 属性识别 | MUST | `pipeline/recognition.py`；`pipeline/llm_recognition.py`（Claude 视觉模型）；`scripts/train_classifier.py` | `test_color_recognition`、`test_heuristic_category_is_marked_pending`、`tests/test_llm_recognition.py` |
 | FR-07 人工校正 | MUST | `PATCH /clothes/{id}`（修改或确认），`label_corrections` 表；客户端详情页"待确认"操作 | `test_scenario_manual_label_correction`、`test_confirm_pending_label` |
 | FR-08 总览与检索 | MUST | `GET /clothes`（类别/颜色/季节/频次/关键字/待确认/收藏筛选，排序，分页 50 条）；`wardrobe_screen.dart` | `test_scenario_manual_label_correction`、`test_outfits_recommend_usage_stats` |
 | FR-09 详情与维护 | MUST | 详情、原图/去背景/增强图对照，删除时同步删除文件 | `test_delete_clothes_removes_files`、`test_delete_single_image` |

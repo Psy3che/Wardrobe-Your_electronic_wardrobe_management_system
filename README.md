@@ -64,9 +64,20 @@ flutter test
 | 增强 · 基础档 | 自适应去噪 → 线性 RGB 曝光校正 + CLAHE → 超分 → 带阈值锐化，统一成正方形画布 | Real-ESRGAN 超分 |
 | 增强 · 完整档 | 只在蒙版内处理：修补反光高光、压平褶皱造成的中尺度明暗起伏，纹样边缘不动 | 扩散模型局部重绘（固定提示词模板与随机种子） |
 | 保真校验 | 比较蒙版内 rg 色度偏移（与曝光无关）和边缘结构相关性；超过阈值就作废，回退为 full → basic → 不增强 | 同左 |
-| 识别 | 颜色：Lab 空间 k-means 后匹配色卡；季节：类别 + 明度 + 纹理规则；类别：蒙版形状启发式（置信度上限 0.55，**一律标为待确认**） | ResNet50 微调（`scripts/train_classifier.py`） |
+| 识别 | 颜色：Lab 空间 k-means 后匹配色卡；季节：类别 + 明度 + 纹理规则；类别：蒙版形状启发式（置信度上限 0.55，**一律标为待确认**） | **Claude 视觉模型**（设置 `ANTHROPIC_API_KEY` 即启用，见下文）；ResNet50 微调（`scripts/train_classifier.py`） |
 
 增强只做复原、不做生成（规格 5.4）。界面会如实标注每张图是怎么来的（规格 6.4），未增强的图不会标成"已优化"。每次处理所用的方法、版本和参数都记录在 `processing_jobs` 表中，可追溯。
+
+### AI 属性识别（Claude）
+
+在 `backend/.env` 中写入 `ANTHROPIC_API_KEY=...`（在 https://platform.claude.com 创建）后，识别环节会把**去背景后的衣物抠图**（白底、长边 768px）发给 Claude，按系统词表返回类别、主色、季节和各自置信度，并生成一句中文描述作为默认名称。
+
+- 输出用 JSON Schema 约束，取值一定在词表内；低于 `CONFIDENCE_THRESHOLD` 的字段仍标为"待确认"。
+- 用户已确认的字段不会被覆盖。
+- 失败（未配置密钥、网络错误、超时、拒答、判断为非衣物）时自动退回本地算法，处理说明里会注明。
+- 每次调用的模型名和 token 用量记录在 `processing_jobs` 中。
+- 配置：`WARDROBE_RECOGNIZER`（`auto` / `claude` / `local`）、`WARDROBE_CLAUDE_MODEL`（默认 `claude-opus-5-5`）、`WARDROBE_CLAUDE_EFFORT`（默认 `low`）。
+- 开启后会向第三方传输抠图，隐私说明页已写明。
 
 主要配置项（`WARDROBE_` 前缀，完整列表见 `backend/app/config.py`）：
 

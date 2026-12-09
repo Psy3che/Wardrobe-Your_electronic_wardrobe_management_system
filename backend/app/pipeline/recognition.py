@@ -2,7 +2,9 @@
 
 * 主色调 —— 蒙版内像素在 Lab 空间做 k-means，按预设色卡归类；置信度综合
   主色占比与色卡距离。该部分不依赖训练，任何环境都可运行。
-* 类别 —— 优先使用 ResNet50 主干 + 分类头（``scripts/train_classifier.py`` 微调，
+* AI 识别 —— 配置了 Anthropic API 密钥时，类别 / 颜色 / 季节优先由 Claude 视觉模型
+  判断（``llm_recognition.py``），只发送去背景抠图；失败时自动退回下面的本地算法。
+* 类别 —— 本地优先使用 ResNet50 主干 + 分类头（``scripts/train_classifier.py`` 微调，
   通过 ``WARDROBE_RECOGNIZER_WEIGHTS`` 配置）；未配置时使用基于蒙版形状的
   启发式规则，其置信度上限较低，通常会被标记为"待确认"交由人工校正。
 * 季节 —— 由类别、颜色明度与纹理能量（厚薄/针织感的近似）推断。
@@ -20,6 +22,7 @@ import numpy as np
 
 from ..config import get_settings
 from ..vocab import CATEGORIES, PALETTE
+from . import llm_recognition
 
 log = logging.getLogger(__name__)
 
@@ -38,6 +41,7 @@ class Recognition:
     pending: List[str]
     versions: Dict[str, str]
     details: Dict = field(default_factory=dict)
+    name_hint: str = ""
 
 
 def _bgr_to_lab(bgr: np.ndarray) -> np.ndarray:
@@ -239,6 +243,11 @@ def recognize_season(category: str, color_key: str, bgr: np.ndarray, mask: np.nd
 
 
 # ---------------------------------------------------------------- 入口
+def _palette_hex(key: str) -> str:
+    r, g, b = PALETTE[key]
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
 def recognize(bgr: np.ndarray, mask: np.ndarray, known: Optional[Dict[str, str]] = None) -> Recognition:
     """known: 用户已确认的字段（如上传时指定的类别），直接采用且置信度为 1。"""
     s = get_settings()
@@ -246,30 +255,60 @@ def recognize(bgr: np.ndarray, mask: np.ndarray, known: Optional[Dict[str, str]]
     details: Dict = {}
     versions: Dict[str, str] = {"color": COLOR_VERSION, "season": SEASON_VERSION}
 
+    # 本地颜色始终计算：主色簇的实测色值用于展示色块，也作为 AI 失败时的兜底
     color, hex_, c_conf, details["color"] = recognize_color(bgr, mask)
 
+    llm: Optional[Dict] = None
+    if llm_recognition.is_configured() and not all(f in known for f in ("category", "color", "season")):
+        try:
+            llm = llm_recognition.recognize(bgr, mask)
+        except Exception as e:  # noqa: BLE001 —— 任何失败都退回本地算法
+            log.warning("Claude 识别失败，退回本地算法：%s", e)
+            details["llm_error"] = str(e)
+
+    if llm is not None:
+        tag = f"claude:{llm['model']}"
+        details["llm"] = {k: llm[k] for k in ("description", "model", "usage")}
+        details["llm"]["local_color"] = color
+        if llm["color"] != color:
+            hex_ = _palette_hex(llm["color"])
+        color, c_conf = llm["color"], llm["confidence"]["color"]
+        category, cat_conf = llm["category"], llm["confidence"]["category"]
+        season, s_conf = llm["season"], llm["confidence"]["season"]
+        versions = {"category": tag, "color": tag, "season": tag}
+    else:
+        category, cat_conf = None, 0.0
+        if "category" in known:
+            category, cat_conf = known["category"], 1.0
+            versions["category"] = "user"
+        else:
+            if resnet_available():
+                try:
+                    category, cat_conf, details["category"] = resnet_category(bgr, mask)
+                    versions["category"] = "resnet50-finetuned"
+                except Exception as e:  # noqa: BLE001
+                    log.warning("ResNet50 识别失败，退回启发式：%s", e)
+            if category is None:
+                category, cat_conf, details["category"] = heuristic_category(mask)
+                versions["category"] = HEURISTIC_VERSION
+        season, s_conf = None, 0.0
+
+    # 用户已确认的字段始终优先
     if "category" in known:
         category, cat_conf = known["category"], 1.0
         versions["category"] = "user"
-    else:
-        category, cat_conf = None, 0.0
-        if resnet_available():
-            try:
-                category, cat_conf, details["category"] = resnet_category(bgr, mask)
-                versions["category"] = "resnet50-finetuned"
-            except Exception as e:  # noqa: BLE001
-                log.warning("ResNet50 识别失败，退回启发式：%s", e)
-        if category is None:
-            category, cat_conf, details["category"] = heuristic_category(mask)
-            versions["category"] = HEURISTIC_VERSION
-
     if "color" in known:
+        if known["color"] != color:
+            hex_ = _palette_hex(known["color"]) if known["color"] in PALETTE else hex_
         color, c_conf = known["color"], 1.0
+        versions["color"] = "user"
     if "season" in known:
         season, s_conf = known["season"], 1.0
-    else:
+        versions["season"] = "user"
+    elif season is None:
         season, s_conf, details["season"] = recognize_season(category, color, bgr, mask)
 
     conf = {"category": float(cat_conf), "color": float(c_conf), "season": float(s_conf)}
     pending = [k for k, v in conf.items() if v < s.confidence_threshold]
-    return Recognition(category, color, hex_, season, conf, pending, versions, details)
+    name_hint = llm["description"] if llm else ""
+    return Recognition(category, color, hex_, season, conf, pending, versions, details, name_hint)
