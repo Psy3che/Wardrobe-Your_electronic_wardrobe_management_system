@@ -9,6 +9,8 @@ bcrypt>=4.1
 numpy>=1.26
 Pillow>=10.3
 opencv-python-headless>=4.9
+# 深度分割（U²-Net，本地运行；首次使用自动下载约 170MB 模型到用户主目录）
+rembg[cpu]>=2.0
 # AI 属性识别（可选，未配置 ANTHROPIC_API_KEY 时不会调用）
 anthropic>=2.18
 # 测试

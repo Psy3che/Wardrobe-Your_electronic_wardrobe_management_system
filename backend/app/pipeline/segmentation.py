@@ -264,15 +264,16 @@ def _normalize_for_segmentation(bgr: np.ndarray) -> np.ndarray:
 
 def segment(bgr: np.ndarray, box: Optional[Box] = None, point: Optional[Point] = None) -> SegmentationResult:
     notes: List[str] = []
-    bgr = _normalize_for_segmentation(bgr)
+    raw_bgr = bgr
+    bgr = _normalize_for_segmentation(bgr)  # 伽马校正只帮助传统方法；深度模型直接用原图
     for backend in available_backends():
         try:
             if backend == "sam":
-                raw = _sam_segment(bgr, box, point)
+                raw = _sam_segment(raw_bgr, box, point)
             elif backend == "rembg":
                 if box is not None:
                     continue  # rembg 不支持提示，交给 GrabCut 处理框选
-                raw = _rembg_segment(bgr)
+                raw = _rembg_segment(raw_bgr)
             else:
                 raw = grabcut_segment(bgr, box, point)
             mask, candidates = postprocess(raw, point)

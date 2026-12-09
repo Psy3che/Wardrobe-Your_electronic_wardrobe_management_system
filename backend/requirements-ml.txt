@@ -1,8 +1,6 @@
 # 可选：深度模型后端（需较好算力）。不安装时系统自动使用传统方法兜底。
 # 分割：Segment Anything（另需下载权重并设置 WARDROBE_SAM_CHECKPOINT）
 segment-anything @ git+https://github.com/facebookresearch/segment-anything.git
-# 分割：U^2-Net（rembg 首次运行自动下载模型）
-rembg>=2.0.56
 # 识别：ResNet50 微调（scripts/train_classifier.py）
 torch>=2.2
 torchvision>=0.17

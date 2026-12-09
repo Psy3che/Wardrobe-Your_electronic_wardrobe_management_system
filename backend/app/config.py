@@ -64,7 +64,7 @@ class Settings(BaseSettings):
     brightness_low: float = 95.0
     brightness_high: float = 232.0
     overexposed_ratio_max: float = 0.35
-    completeness_min_area: float = 0.04
+    completeness_min_area: float = 0.008  # 项链、手表等细小配饰面积占比很低
     completeness_max_border_touch: float = 0.25
     quality_pass_score: float = 0.70
     quality_recapture_score: float = 0.35
