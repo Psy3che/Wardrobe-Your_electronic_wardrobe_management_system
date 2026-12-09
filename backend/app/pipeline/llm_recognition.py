@@ -82,6 +82,16 @@ def is_configured() -> bool:
     return bool(s.anthropic_api_key or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
 
 
+def status() -> str:
+    """当前生效的识别后端，用于启动日志与 /meta。"""
+    s = get_settings()
+    if is_configured():
+        return f"claude:{s.claude_model}"
+    if s.recognizer == "auto":
+        return "local（未检测到 ANTHROPIC_API_KEY）"
+    return "local"
+
+
 def _encode_cutout(bgr: np.ndarray, mask: np.ndarray) -> str:
     alpha = (mask.astype(np.float32) / 255.0)[..., None]
     img = (bgr.astype(np.float32) * alpha + 255.0 * (1 - alpha)).astype(np.uint8)

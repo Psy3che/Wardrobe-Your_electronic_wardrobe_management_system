@@ -18,7 +18,8 @@ from .clothes import create_item_from_bytes
 router = APIRouter(prefix="/demo", tags=["demo"])
 DEMO_DIR = BACKEND_DIR / "demo_data"
 
-# 文件 -> (名称, 类别, 季节, 品牌)
+# 文件 -> (名称, 类别, 季节, 品牌)。名称/类别/季节是人工标注的参考答案，只用于评估，
+# 导入时不预填，交给识别流水线自动判断（否则会被当作"用户已确认"而覆盖 AI 结果）。
 DEMO_ITEMS = {
     "top-1.jpg": ("米色圆领毛衣", "top", "autumn", "Uniqlo"),
     "top-2.jpg": ("白色亚麻衬衫", "top", "summer", "Muji"),
@@ -53,8 +54,8 @@ def import_demo(user: User = Depends(get_current_user), db: Session = Depends(ge
         if not path.exists():
             continue
         item, job = create_item_from_bytes(
-            db, user, path.read_bytes(), category=category,
-            extra={"name": name, "season": season, "brand": brand, "note": "示例数据"},
+            db, user, path.read_bytes(),
+            extra={"brand": brand, "note": "示例数据"},
         )
         item.created_at = now - timedelta(days=rng.randint(20, 200))
         created[fname] = item

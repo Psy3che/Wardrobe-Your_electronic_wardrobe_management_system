@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import get_settings
 from .database import init_db
+from .pipeline import llm_recognition
 from .pipeline.runner import runner
 from .routers import account, auth, clothes, demo, jobs, meta, outfits, stats, usage
 
@@ -30,6 +31,7 @@ async def lifespan(_: FastAPI):
     init_db()
     runner.start()
     log.info("服务已启动，存储目录 %s", settings.storage_path)
+    log.info("属性识别后端：%s", llm_recognition.status())
     yield
     runner.stop()
 

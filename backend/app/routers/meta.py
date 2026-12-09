@@ -4,7 +4,7 @@ from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
 from ..config import get_settings
-from ..pipeline import recognition, segmentation
+from ..pipeline import llm_recognition, recognition, segmentation
 from ..vocab import CATEGORIES, COLOR_NAMES, PALETTE, SEASONS
 
 router = APIRouter(tags=["meta"])
@@ -26,7 +26,8 @@ def meta():
             "segmentation_backends": segmentation.available_backends(),
             "enhance_tier": s.enhance_tier,
             "inpaint_backend": s.inpaint_backend,
-            "recognizer": "resnet50" if recognition.resnet_available() else recognition.HEURISTIC_VERSION,
+            "recognizer": llm_recognition.status(),
+            "local_category_model": "resnet50" if recognition.resnet_available() else recognition.HEURISTIC_VERSION,
             "confidence_threshold": s.confidence_threshold,
         },
         "limits": {"max_upload_mb": s.max_upload_mb, "max_batch_files": s.max_batch_files},
