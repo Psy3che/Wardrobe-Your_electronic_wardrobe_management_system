@@ -116,6 +116,9 @@ class Outfit(Base):
     occasion: Mapped[Optional[str]] = mapped_column(String(64))
     source: Mapped[str] = mapped_column(String(16), default="manual")  # manual / recommended
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    # 搭配画布：单品位置、缩放、旋转、贴纸、背景（JSON）与渲染出的封面图（相对路径）
+    canvas: Mapped[Optional[dict]] = mapped_column(JSON)
+    cover_image: Mapped[Optional[str]] = mapped_column(String(255))
 
     user: Mapped[User] = relationship(back_populates="outfits")
     items: Mapped[List["OutfitItem"]] = relationship(

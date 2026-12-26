@@ -207,6 +207,19 @@ class ApiClient {
 
   Future<void> deleteOutfit(int id) => delete('/outfits/$id');
 
+  Future<Outfit> updateOutfit(int id, Map<String, dynamic> body) async =>
+      Outfit.fromJson(await patch('/outfits/$id', body) as Map<String, dynamic>);
+
+  /// 上传搭配画布渲染出的封面图（PNG）。
+  Future<Outfit> uploadOutfitCover(int id, Uint8List png) async {
+    final r = await _send(() async {
+      final req = http.MultipartRequest('PUT', uri('/outfits/$id/cover'))..headers.addAll(_auth);
+      req.files.add(http.MultipartFile.fromBytes('file', png, filename: 'cover.png'));
+      return http.Response.fromStream(await _http.send(req));
+    });
+    return Outfit.fromJson(_json(r) as Map<String, dynamic>);
+  }
+
   Future<List<Recommendation>> recommend({String? season, int? anchorId, int count = 3}) async =>
       (await post('/outfits/recommend', {
         'season': ?season,

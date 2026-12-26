@@ -84,11 +84,17 @@ class Outfit {
         season = j['season'] as String?,
         occasion = j['occasion'] as String?,
         source = j['source'] as String,
+        canvas = j['canvas'] as Map<String, dynamic>?,
+        cover = j['cover'] as String?,
         items = (j['items'] as List).map((e) => Clothes.fromJson(e as Map<String, dynamic>)).toList();
   final int id;
   final String name, source;
   final String? description, season, occasion;
   final List<Clothes> items;
+
+  /// 搭配画布布局（单品位置、贴纸、背景）；cover 是画布渲染出的封面图接口路径。
+  final Map<String, dynamic>? canvas;
+  final String? cover;
 }
 
 class Recommendation {

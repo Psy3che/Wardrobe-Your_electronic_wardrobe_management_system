@@ -6,9 +6,9 @@ import '../api/models.dart';
 import '../state/app_state.dart';
 import '../state/labels.dart';
 import '../widgets/auth_image.dart';
-import '../widgets/clothes_card.dart';
 import '../widgets/common.dart';
 import 'clothes_detail_screen.dart';
+import 'outfit_canvas_screen.dart';
 import '../l10n/l10n.dart';
 import '../theme.dart';
 
@@ -29,11 +29,11 @@ class OutfitsScreen extends StatelessWidget {
         floatingActionButton: Builder(
           builder: (context) => FloatingActionButton.extended(
             onPressed: () async {
-              final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const OutfitBuilderScreen()));
+              final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const OutfitCanvasScreen()));
               if (ok == true && context.mounted) context.read<AppState>().wardrobeChanged();
             },
-            icon: const Icon(Icons.add),
-            label: Text(tr('自由组合')),
+            icon: const Icon(Icons.palette_outlined),
+            label: Text(tr('搭配画布')),
           ),
         ),
       ),
@@ -97,6 +97,11 @@ class _OutfitCard extends StatelessWidget {
   final Outfit outfit;
   final VoidCallback onChanged;
 
+  Future<void> _edit(BuildContext context) async {
+    final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => OutfitCanvasScreen(outfit: outfit)));
+    if (ok == true) onChanged();
+  }
+
   @override
   Widget build(BuildContext context) {
     final api = context.read<AppState>().api;
@@ -114,11 +119,28 @@ class _OutfitCard extends StatelessWidget {
           if (outfit.description != null && outfit.description!.isNotEmpty)
             Padding(padding: const EdgeInsets.only(top: 4), child: Text(outfit.description!, style: TextStyle(color: cs.outline))),
           const SizedBox(height: 8),
+          if (outfit.cover != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => _edit(context),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: SizedBox(height: 300, width: double.infinity, child: AuthImage(outfit.cover, fit: BoxFit.contain, background: Dream.card)),
+                ),
+              ),
+            ),
           _ItemStrip(items: outfit.items),
-          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-            TextButton.icon(
-              icon: const Icon(Icons.delete_outline, size: 18),
-              label: Text(tr('删除')),
+          Row(children: [
+            IconButton(
+              icon: const Icon(Icons.palette_outlined),
+              tooltip: tr('画布编辑'),
+              onPressed: () => _edit(context),
+            ),
+            IconButton(
+              icon: const Icon(Icons.delete_outline),
+              tooltip: tr('删除'),
               onPressed: () async {
                 if (await confirm(context, tr('删除搭配'), tr('确定删除"{name}"？衣物本身不会被删除。', {'name': outfit.name}), ok: tr('删除'), destructive: true)) {
                   if (!context.mounted) return;
@@ -127,6 +149,7 @@ class _OutfitCard extends StatelessWidget {
                 }
               },
             ),
+            const Spacer(),
             FilledButton.tonalIcon(
               icon: const Icon(Icons.check, size: 18),
               label: Text(tr('今天穿这套')),
@@ -313,145 +336,5 @@ class _RecommendViewState extends State<RecommendView> with AutomaticKeepAliveCl
           ),
         ),
     ]);
-  }
-}
-
-// ------------------------------------------------------------------ 自由组合
-class OutfitBuilderScreen extends StatefulWidget {
-  const OutfitBuilderScreen({super.key});
-
-  @override
-  State<OutfitBuilderScreen> createState() => _OutfitBuilderScreenState();
-}
-
-class _OutfitBuilderScreenState extends State<OutfitBuilderScreen> {
-  List<Clothes>? _all;
-  final Set<int> _selected = {};
-  String? _category;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final api = context.read<AppState>().api;
-      final items = <Clothes>[];
-      for (var page = 1;; page++) {
-        final r = await api.listClothes({'page': page, 'page_size': 100, 'sort': 'name'});
-        items.addAll(r.items);
-        if (items.length >= r.total || r.items.isEmpty) break;
-      }
-      setState(() => _all = items);
-    } on ApiException catch (e) {
-      setState(() => _error = e.message);
-    }
-  }
-
-  Future<void> _save() async {
-    final name = TextEditingController();
-    final desc = TextEditingController();
-    String? season;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => AlertDialog(
-          title: Text(tr('保存搭配')),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(controller: name, decoration: InputDecoration(labelText: tr('名称')), autofocus: true),
-            TextField(controller: desc, decoration: InputDecoration(labelText: tr('描述（可选）'))),
-            DropdownButtonFormField<String?>(
-              initialValue: season,
-              decoration: InputDecoration(labelText: tr('季节（可选）')),
-              items: [
-                DropdownMenuItem(value: null, child: Text(tr('不指定'))),
-                for (final e in seasons.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
-              ],
-              onChanged: (v) => set(() => season = v),
-            ),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('取消'))),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('保存'))),
-          ],
-        ),
-      ),
-    );
-    if (ok != true || !mounted) return;
-    final api = context.read<AppState>().api;
-    final r = await guard(
-      context,
-      () => api.createOutfit({
-        'name': name.text.trim().isEmpty ? tr('我的搭配') : name.text.trim(),
-        if (desc.text.trim().isNotEmpty) 'description': desc.text.trim(),
-        'clothes_ids': _selected.toList(),
-        'season': ?season,
-      }),
-      success: tr('搭配已保存'),
-    );
-    if (r != null && mounted) Navigator.pop(context, true);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final all = _all;
-    final shown = all?.where((c) => _category == null || c.category == _category).toList();
-    final cols = (MediaQuery.sizeOf(context).width / 150).floor().clamp(3, 8);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(tr('自由组合（已选 {n}）', {'n': _selected.length})),
-        actions: [
-          FilledButton(onPressed: _selected.isEmpty ? null : _save, child: Text(tr('保存'))),
-          const SizedBox(width: 12),
-        ],
-      ),
-      body: _error != null
-          ? ErrorRetry(message: _error!, onRetry: _load)
-          : all == null
-              ? const Center(child: CircularProgressIndicator())
-              : Column(children: [
-                  if (_selected.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                      child: _ItemStrip(items: all.where((c) => _selected.contains(c.id)).toList()),
-                    ),
-                  SizedBox(
-                    height: 48,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      children: [
-                        Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: Text(tr('全部')), selected: _category == null, onSelected: (_) => setState(() => _category = null))),
-                        for (final e in categories.entries)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: ChoiceChip(label: Text(e.value), selected: _category == e.key, onSelected: (_) => setState(() => _category = e.key)),
-                          ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: shown!.isEmpty
-                        ? EmptyHint(icon: Icons.checkroom, text: tr('这个分类下还没有衣物'))
-                        : GridView.builder(
-                            padding: const EdgeInsets.all(12),
-                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: cols, childAspectRatio: 0.78, mainAxisSpacing: 8, crossAxisSpacing: 8),
-                            itemCount: shown.length,
-                            itemBuilder: (context, i) {
-                              final c = shown[i];
-                              return ClothesCard(
-                                item: c,
-                                selected: _selected.contains(c.id),
-                                onTap: () => setState(() => _selected.contains(c.id) ? _selected.remove(c.id) : _selected.add(c.id)),
-                              );
-                            },
-                          ),
-                  ),
-                ]),
-    );
   }
 }

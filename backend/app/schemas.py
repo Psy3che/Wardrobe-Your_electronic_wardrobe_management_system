@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
@@ -155,6 +155,7 @@ class OutfitIn(BaseModel):
     season: Optional[str] = None
     occasion: Optional[str] = Field(None, max_length=64)
     source: Literal["manual", "recommended"] = "manual"
+    canvas: Optional[Dict[str, Any]] = None  # 搭配画布布局，客户端自定义结构
 
 
 class OutfitPatch(BaseModel):
@@ -163,6 +164,7 @@ class OutfitPatch(BaseModel):
     clothes_ids: Optional[List[int]] = Field(None, min_length=1, max_length=12)
     season: Optional[str] = None
     occasion: Optional[str] = Field(None, max_length=64)
+    canvas: Optional[Dict[str, Any]] = None
 
 
 class OutfitOut(BaseModel):
@@ -174,6 +176,8 @@ class OutfitOut(BaseModel):
     source: str
     created_at: datetime
     items: List[ClothesOut]
+    canvas: Optional[Dict[str, Any]] = None
+    cover: Optional[str] = None  # 画布封面图的鉴权接口路径
 
 
 class RecommendIn(BaseModel):

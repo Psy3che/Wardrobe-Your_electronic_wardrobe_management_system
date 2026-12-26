@@ -55,12 +55,18 @@ def export(user: User = Depends(get_current_user), db: Session = Depends(get_db)
                     z.writestr(name, data)
                     row["images"][kind] = name
             clothes_rows.append(row)
+        covers = {}
+        for o in outfits:
+            data = storage.read_bytes(o.cover_image)
+            if data is not None:
+                covers[o.id] = f"images/outfit_{o.id}_cover.jpg"
+                z.writestr(covers[o.id], data)
         payload = {
             "account": _row(user, ["id", "email", "created_at"]),
             "clothes": clothes_rows,
             "outfits": [
-                {**_row(o, ["id", "name", "description", "season", "occasion", "source", "created_at"]),
-                 "clothes_ids": [i.clothes_id for i in o.items]}
+                {**_row(o, ["id", "name", "description", "season", "occasion", "source", "created_at", "canvas"]),
+                 "clothes_ids": [i.clothes_id for i in o.items], "cover_image": covers.get(o.id)}
                 for o in outfits
             ],
             "usage_logs": [_row(u, ["id", "clothes_id", "used_at", "occasion"]) for u in usage],

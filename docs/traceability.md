@@ -11,7 +11,7 @@
 | FR-07 人工校正 | MUST | `PATCH /clothes/{id}`（修改或确认），`label_corrections` 表；客户端详情页"待确认"操作 | `test_scenario_manual_label_correction`、`test_confirm_pending_label` |
 | FR-08 总览与检索 | MUST | `GET /clothes`（类别/颜色/季节/频次/关键字/待确认/收藏筛选，排序，分页 50 条）；`wardrobe_screen.dart` | `test_scenario_manual_label_correction`、`test_outfits_recommend_usage_stats` |
 | FR-09 详情与维护 | MUST | 详情、原图/去背景/增强图对照，删除时同步删除文件 | `test_delete_clothes_removes_files`、`test_delete_single_image` |
-| FR-10 手动组合 | MUST | `/outfits` 增删改查；`OutfitBuilderScreen` | `test_outfits_recommend_usage_stats` |
+| FR-10 手动组合 | MUST | `/outfits` 增删改查，`PUT/GET /outfits/{id}/cover` 画布封面；`outfit_canvas_screen.dart`（搭配画布） | `test_outfits_recommend_usage_stats`、`test_canvas_and_cover_roundtrip`、`test_cover_rejects_non_image_and_other_users` |
 | FR-11 智能推荐 | SHOULD | `services/recommend.py`（季节一致、色彩协调、频次均衡，并给出理由） | `test_recommend_respects_season_color_and_usage`、`test_color_harmony_rules` |
 | FR-12 使用记录与统计 | MUST | `/usage`、`/stats`；`stats_screen.dart` | `test_outfits_recommend_usage_stats` |
 | FR-13 闲置提醒 | COULD | `/stats?idle_days=` | `test_idle_detection` |
