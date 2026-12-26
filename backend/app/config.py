@@ -67,7 +67,8 @@ class Settings(BaseSettings):
     )
 
     # --- 商品图生成（穿搭照拆分后，把每件单品重新生成为白底商品图）---
-    # auto：按 ARK_API_KEY → DASHSCOPE_API_KEY → MODELSCOPE_API_KEY 的顺序，用第一个配置了的；off：不生成
+    # auto：配置了的服务按 魔搭（免费）→ 火山方舟 → 阿里云百炼 的顺序尝试，前一个失败才用下一个；
+    # 填 ark / dashscope / modelscope 则只用这一个；off：不生成
     imagegen: Literal["auto", "ark", "dashscope", "modelscope", "off"] = "auto"
     ark_api_key: str = Field(default="", repr=False, validation_alias=AliasChoices("ARK_API_KEY", "WARDROBE_ARK_API_KEY"))
     ark_base_url: str = "https://ark.cn-beijing.volces.com/api/v3"
@@ -87,6 +88,7 @@ class Settings(BaseSettings):
     modelscope_wait_seconds: float = 600.0  # 单件排队 + 生成的总等待时间
     # 免费服务同时提交多个任务时排队很久、容易超时，默认一次只提交一件，其余在本机排队
     modelscope_concurrency: int = 1
+    modelscope_fallback_wait_seconds: float = 180.0  # 配了付费服务兜底时，魔搭最多等这么久就转用付费服务
     imagegen_timeout_seconds: float = 120.0
     imagegen_workers: int = 4
 

@@ -58,9 +58,40 @@ def test_backend_selection(settings, monkeypatch):
     monkeypatch.setattr(settings, "dashscope_api_key", "sk-x")
     assert imagegen.backend() == "dashscope"
     monkeypatch.setattr(settings, "ark_api_key", "ark-x")
-    assert imagegen.backend() == "ark"
+    assert imagegen.backends() == ["ark", "dashscope"]
+    monkeypatch.setattr(settings, "modelscope_api_key", "ms-x")
+    assert imagegen.backends() == ["modelscope", "ark", "dashscope"]  # 免费的在前
+    assert imagegen.status().startswith("modelscope:") and " → ark:" in imagegen.status()
+    monkeypatch.setattr(settings, "imagegen", "ark")
+    assert imagegen.backends() == ["ark"]
     monkeypatch.setattr(settings, "imagegen", "off")
     assert imagegen.backend() is None
+
+
+def test_free_first_then_paid_fallback(settings, monkeypatch, fake_http):
+    calls, responses = fake_http
+    monkeypatch.setattr(settings, "modelscope_api_key", "ms-key")
+    monkeypatch.setattr(settings, "ark_api_key", "ark-key")
+    # 魔搭失败 → 改用火山方舟
+    responses[settings.modelscope_base_url] = httpx.Response(429, json={})
+    responses[settings.ark_base_url] = httpx.Response(
+        200, json={"data": [{"b64_json": base64.b64encode(_png()).decode()}]})
+    _, tag = imagegen.generate(Image.new("RGB", (500, 500)), "T 恤", "top")
+    assert tag.startswith("ai:ark:")
+    # 魔搭成功 → 不调用火山方舟（不花钱）
+    n_ark = sum(1 for c in calls if c.url.host in settings.ark_base_url)
+    responses[settings.modelscope_base_url] = lambda req: (
+        httpx.Response(200, json={"task_id": "t"}) if req.method == "POST"
+        else httpx.Response(200, json={"task_status": "SUCCEED", "output_images": ["https://oss.example/o.png"]}))
+    responses["https://oss.example/"] = httpx.Response(200, content=_png())
+    _, tag = imagegen.generate(Image.new("RGB", (500, 500)), "T 恤", "top")
+    assert tag.startswith("ai:modelscope:")
+    assert sum(1 for c in calls if c.url.host in settings.ark_base_url) == n_ark
+    # 都失败 → 报最后一个错误
+    responses[settings.modelscope_base_url] = httpx.Response(429, json={})
+    responses[settings.ark_base_url] = httpx.Response(401, json={})
+    with pytest.raises(imagegen.ImageGenError, match="火山方舟"):
+        imagegen.generate(Image.new("RGB", (500, 500)), "T 恤", "top")
 
 
 def test_ark_request_and_b64_response(settings, monkeypatch, fake_http):

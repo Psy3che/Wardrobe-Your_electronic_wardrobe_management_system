@@ -19,7 +19,7 @@ import io
 import logging
 import threading
 import time
-from typing import Optional, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 import httpx
 from PIL import Image
@@ -37,25 +37,26 @@ class ImageGenError(RuntimeError):
     pass
 
 
-def backend() -> Optional[str]:
+def backends() -> List[str]:
+    """按顺序尝试的服务。auto：免费的魔搭在前，付费服务只在前一个失败时才用，省钱。"""
     s = get_settings()
     if s.imagegen == "off":
-        return None
+        return []
     if s.imagegen != "auto":
-        return s.imagegen
-    if s.ark_api_key:
-        return "ark"
-    if s.dashscope_api_key:
-        return "dashscope"
-    if s.modelscope_api_key:
-        return "modelscope"
-    return None
+        return [s.imagegen]
+    keys = {"modelscope": s.modelscope_api_key, "ark": s.ark_api_key, "dashscope": s.dashscope_api_key}
+    return [b for b in ("modelscope", "ark", "dashscope") if keys[b]]
 
 
-def _model() -> str:
+def backend() -> Optional[str]:
+    bs = backends()
+    return bs[0] if bs else None
+
+
+def _model(b: Optional[str] = None) -> str:
     s = get_settings()
     return {"ark": s.ark_image_model, "dashscope": s.dashscope_image_model,
-            "modelscope": s.modelscope_image_model}.get(backend() or "", "")
+            "modelscope": s.modelscope_image_model}.get(b or backend() or "", "")
 
 
 def is_configured() -> bool:
@@ -63,9 +64,9 @@ def is_configured() -> bool:
 
 
 def status() -> str:
-    b = backend()
-    if b:
-        return f"{b}:{_model()}"
+    bs = backends()
+    if bs:
+        return " → ".join(f"{b}:{_model(b)}" for b in bs)
     return "off（未配置 ARK_API_KEY、DASHSCOPE_API_KEY 或 MODELSCOPE_API_KEY，拆分结果为直接抠图）"
 
 
@@ -205,7 +206,7 @@ def _generate_dashscope(client: httpx.Client, image_uri: str, prompt: str) -> Im
     return _download(client, url)
 
 
-def _generate_modelscope(client: httpx.Client, image_uri: str, prompt: str) -> Image.Image:
+def _generate_modelscope(client: httpx.Client, image_uri: str, prompt: str, wait: Optional[float] = None) -> Image.Image:
     s = get_settings()
     base = s.modelscope_base_url.rstrip("/")
     auth = {"Authorization": f"Bearer {s.modelscope_api_key}"}
@@ -223,7 +224,7 @@ def _generate_modelscope(client: httpx.Client, image_uri: str, prompt: str) -> I
     task_id = r.json().get("task_id")
     if not task_id:
         raise ImageGenError("魔搭没有返回任务编号")
-    deadline = time.monotonic() + s.modelscope_wait_seconds
+    deadline = time.monotonic() + (wait or s.modelscope_wait_seconds)
     while True:
         p = client.get(f"{base}/tasks/{task_id}", headers={**auth, "X-ModelScope-Task-Type": "image_generation"})
         if p.status_code != 200:
@@ -259,25 +260,42 @@ def _limit(b: str) -> Optional[threading.BoundedSemaphore]:
 
 def generate(photo_crop: Image.Image, description: str, category: Optional[str],
              others: Sequence[str] = ()) -> Tuple[Image.Image, str]:
-    """返回 (白底商品图, 生成方式标识)。失败抛 ImageGenError。"""
-    b = backend()
-    if b is None:
+    """返回 (白底商品图, 生成方式标识)。按 backends() 的顺序尝试，全部失败时抛最后一个 ImageGenError。"""
+    bs = backends()
+    if not bs:
         raise ImageGenError("未配置商品图生成服务")
-    s = get_settings()
     prompt = build_prompt(description, category, others)
     uri = _encode(photo_crop)
+    last: Optional[ImageGenError] = None
+    for n, b in enumerate(bs):
+        has_next = n < len(bs) - 1
+        try:
+            return fit_square(_call(b, uri, prompt, has_next)), f"ai:{b}:{_model(b)}"
+        except ImageGenError as e:
+            last = e
+            if has_next:
+                log.info("商品图生成：%s 失败（%s），改用 %s", b, e, bs[n + 1])
+    assert last is not None
+    raise last
+
+
+def _call(b: str, uri: str, prompt: str, has_next: bool) -> Image.Image:
+    s = get_settings()
     try:
         with httpx.Client(timeout=s.imagegen_timeout_seconds) as client:
-            fn = {"ark": _generate_ark, "dashscope": _generate_dashscope, "modelscope": _generate_modelscope}[b]
+            if b == "modelscope":
+                # 后面还有付费服务兜底时，免费队列不必等太久
+                wait = s.modelscope_fallback_wait_seconds if has_next else None
+                fn = lambda: _generate_modelscope(client, uri, prompt, wait)  # noqa: E731
+            else:
+                fn = lambda: {"ark": _generate_ark, "dashscope": _generate_dashscope}[b](client, uri, prompt)  # noqa: E731
             sem = _limit(b)
             if sem is None:
-                img = fn(client, uri, prompt)
-            else:
-                with sem:
-                    img = fn(client, uri, prompt)
+                return fn()
+            with sem:
+                return fn()
     except httpx.TimeoutException as e:
         raise ImageGenError("生成商品图超时") from e
     except httpx.HTTPError as e:
         log.warning("商品图生成服务连接失败：%r", e)
         raise ImageGenError(f"无法连接商品图生成服务（{type(e).__name__}）") from e
-    return fit_square(img), f"ai:{b}:{_model()}"

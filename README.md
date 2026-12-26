@@ -122,7 +122,7 @@ DeepSeek 默认模型为 `deepseek-flash`（需支持图片输入），可用 `W
 | 阿里云百炼 千问图像编辑 | `DASHSCOPE_API_KEY=sk-...` | `qwen-image-edit-plus`（`WARDROBE_DASHSCOPE_IMAGE_MODEL`） | 约 0.2 元/张 |
 | 魔搭 ModelScope API-Inference | `MODELSCOPE_API_KEY=ms-...`（魔搭的访问令牌） | 开源的 `Qwen/Qwen-Image-Edit-2511`（`WARDROBE_MODELSCOPE_IMAGE_MODEL`） | 每日免费额度内不收费；需绑定阿里云账号；高峰期要排队 |
 
-- 配了多个时按 火山方舟 → 阿里云百炼 → 魔搭 的顺序选；`WARDROBE_IMAGEGEN=off` 关闭，`ark` / `dashscope` / `modelscope` 指定。
+- 配了多个时**先用免费的魔搭**，失败或排队超过 3 分钟（`WARDROBE_MODELSCOPE_FALLBACK_WAIT_SECONDS`）才转用火山方舟、阿里云百炼，只有转用的那几件收费；`WARDROBE_IMAGEGEN=off` 关闭，`ark` / `dashscope` / `modelscope` 指定。
 - 入库时生成图作为衣物主图，**照片里的真实局部另存为"原照片"**（`clothes.source_image`），详情页可切换、对照查看；`image_origin` 记录生成用的服务和模型。
 - 生成图是 AI 根据照片推测的，被遮挡部分、背面细节不一定与实物一致，界面会注明。这与需求规格 5.2"不对残缺图强行生成内容"不同，是用户主动选择的拆分流程，论文中需单独说明。
 - 某件生成失败时（密钥无效、超时、内容审核等），这一件退回直接抠图，鼠标悬停可看原因。
