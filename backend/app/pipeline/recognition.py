@@ -42,6 +42,7 @@ class Recognition:
     versions: Dict[str, str]
     details: Dict = field(default_factory=dict)
     name_hint: str = ""
+    name_hint_en: str = ""
 
 
 def _bgr_to_lab(bgr: np.ndarray) -> np.ndarray:
@@ -268,7 +269,7 @@ def recognize(bgr: np.ndarray, mask: np.ndarray, known: Optional[Dict[str, str]]
 
     if llm is not None:
         tag = f"{llm.get('backend', 'claude')}:{llm['model']}"
-        details["llm"] = {k: llm[k] for k in ("description", "model", "usage")}
+        details["llm"] = {k: llm.get(k) for k in ("description", "description_en", "model", "usage")}
         details["llm"]["local_color"] = color
         if llm["color"] != color:
             hex_ = _palette_hex(llm["color"])
@@ -311,4 +312,5 @@ def recognize(bgr: np.ndarray, mask: np.ndarray, known: Optional[Dict[str, str]]
     conf = {"category": float(cat_conf), "color": float(c_conf), "season": float(s_conf)}
     pending = [k for k, v in conf.items() if v < s.confidence_threshold]
     name_hint = llm["description"] if llm else ""
-    return Recognition(category, color, hex_, season, conf, pending, versions, details, name_hint)
+    name_hint_en = (llm.get("description_en") or "") if llm else ""
+    return Recognition(category, color, hex_, season, conf, pending, versions, details, name_hint, name_hint_en)

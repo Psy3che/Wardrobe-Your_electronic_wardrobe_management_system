@@ -11,6 +11,7 @@ from .. import storage
 from ..config import get_settings
 from ..database import get_db
 from ..deps import get_current_user, get_owned_clothes
+from ..i18n import current_lang
 from ..models import Clothes, LabelCorrection, ProcessingJob, UsageLog, User, utcnow
 from ..pipeline.imaging import ImageValidationError, validate_and_normalize
 from ..pipeline.runner import runner
@@ -64,6 +65,7 @@ def create_item_from_bytes(
     db.add(item)
     db.flush()
     params = {"original_format": norm.original_format, "original_size": list(norm.original_size)}
+    params["lang"] = current_lang.get()  # 自动生成的名称使用上传时的界面语言
     if box:
         params["box"] = box
     job = ProcessingJob(clothes_id=item.id, kind="full", params=params)

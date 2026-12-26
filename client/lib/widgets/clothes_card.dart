@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/models.dart';
 import '../state/labels.dart';
 import 'auth_image.dart';
+import '../l10n/l10n.dart';
 
 class ClothesCard extends StatelessWidget {
   const ClothesCard({super.key, required this.item, this.onTap, this.selected = false, this.compact = false});
@@ -31,18 +32,18 @@ class ClothesCard extends StatelessWidget {
               if (item.isProcessing)
                 Container(
                   color: Colors.black.withValues(alpha: 0.35),
-                  child: const Center(
+                  child: Center(
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white)),
                       SizedBox(height: 6),
-                      Text('处理中…', style: TextStyle(color: Colors.white, fontSize: 12)),
+                      Text(tr('处理中…'), style: TextStyle(color: Colors.white, fontSize: 12)),
                     ]),
                   ),
                 ),
               if (!compact && !item.isProcessing && item.qualityStatus != 'pass')
                 Positioned(left: 6, top: 6, child: _Badge(icon: qIcon, color: qColor, tooltip: qText)),
               if (!compact && item.pendingFields.isNotEmpty && !item.isProcessing)
-                const Positioned(right: 6, top: 6, child: _Badge(icon: Icons.help_outline, color: Colors.deepPurple, tooltip: '有待确认的标签')),
+                Positioned(right: 6, top: 6, child: _Badge(icon: Icons.help_outline, color: Colors.deepPurple, tooltip: tr('有待确认的标签'))),
               if (item.favorite)
                 const Positioned(right: 6, bottom: 6, child: Icon(Icons.favorite, color: Colors.pinkAccent, size: 18)),
               if (selected)
@@ -71,7 +72,7 @@ class ClothesCard extends StatelessWidget {
                     child: Text('${categoryName(item.category)} · ${seasonName(item.season)}',
                         maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: cs.outline)),
                   ),
-                  Text('${item.wearCount}次', style: TextStyle(fontSize: 12, color: cs.outline)),
+                  Text(tr('{n}次', {'n': item.wearCount}), style: TextStyle(fontSize: 12, color: cs.outline)),
                 ]),
               ]),
             ),

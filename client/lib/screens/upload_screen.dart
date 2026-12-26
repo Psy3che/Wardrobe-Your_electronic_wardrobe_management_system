@@ -8,6 +8,7 @@ import '../state/labels.dart';
 import '../widgets/common.dart';
 import '../widgets/job_progress.dart';
 import 'clothes_detail_screen.dart';
+import '../l10n/l10n.dart';
 
 /// 衣物拍照与上传（FR-02）：相机或相册，单张或批量；上传前校验格式与大小。
 class UploadScreen extends StatefulWidget {
@@ -30,9 +31,9 @@ class _UploadScreenState extends State<UploadScreen> {
       if (!mounted || imgs.isEmpty) return;
       setState(() => _picked.addAll(imgs));
       final bad = imgs.where((i) => validateImage(i) != null).length;
-      if (bad > 0) showMessage(context, '$bad 张图片未通过校验，将不会上传', error: true);
+      if (bad > 0) showMessage(context, tr('{n} 张图片未通过校验，将不会上传', {'n': bad}), error: true);
     } catch (e) {
-      if (mounted) showMessage(context, camera ? '无法打开相机，请检查权限设置' : '无法打开相册，请检查权限设置', error: true);
+      if (mounted) showMessage(context, camera ? tr('无法打开相机，请检查权限设置') : tr('无法打开相册，请检查权限设置'), error: true);
     }
   }
 
@@ -46,7 +47,7 @@ class _UploadScreenState extends State<UploadScreen> {
       setState(() {
         _accepted = [
           for (final a in res.accepted)
-            (name: (a['filename'] as String?) ?? '图片', clothesId: a['clothes_id'] as int, jobId: a['job_id'] as int)
+            (name: (a['filename'] as String?) ?? tr('图片'), clothesId: a['clothes_id'] as int, jobId: a['job_id'] as int)
         ];
         _rejected = [for (final r in res.rejected) '${r['filename']}：${r['error']}'];
       });
@@ -68,7 +69,7 @@ class _UploadScreenState extends State<UploadScreen> {
       onPopInvokedWithResult: (didPop, _) {},
       child: Scaffold(
         appBar: AppBar(
-          title: Text(accepted == null ? '添加衣物' : '处理进度'),
+          title: Text(accepted == null ? tr('添加衣物') : tr('处理进度')),
           leading: IconButton(
             icon: const Icon(Icons.close),
             onPressed: _uploading ? null : () => Navigator.pop(context, accepted != null),
@@ -87,27 +88,26 @@ class _UploadScreenState extends State<UploadScreen> {
         child: ListView(padding: const EdgeInsets.all(16), children: [
           Row(children: [
             Expanded(
-              child: _bigButton(Icons.photo_camera_outlined, '拍照', () => _pick(true)),
+              child: _bigButton(Icons.photo_camera_outlined, tr('拍照'), () => _pick(true)),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: _bigButton(Icons.photo_library_outlined, '从相册选择\n（可多选）', () => _pick(false)),
+              child: _bigButton(Icons.photo_library_outlined, tr('从相册选择\n（可多选）'), () => _pick(false)),
             ),
           ]),
           const SizedBox(height: 12),
           Card(
             color: cs.secondaryContainer.withValues(alpha: 0.5),
             elevation: 0,
-            child: const Padding(
+            child: Padding(
               padding: EdgeInsets.all(12),
-              child: Text('拍摄建议：衣物平铺或挂起，完整入镜，背景尽量简洁，光线充足。'
-                  '系统会自动去背景、判定画质、必要时增强，并识别类别、颜色与季节。',
+              child: Text(tr('拍摄建议：衣物平铺或挂起，完整入镜，背景尽量简洁，光线充足。系统会自动去背景、判定画质、必要时增强，并识别类别、颜色与季节。'),
                   style: TextStyle(fontSize: 13)),
             ),
           ),
           if (_picked.isNotEmpty) ...[
             const SizedBox(height: 16),
-            Text('已选 ${_picked.length} 张', style: Theme.of(context).textTheme.titleSmall),
+            Text(tr('已选 {n} 张', {'n': _picked.length}), style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: 8),
             GridView.count(
               crossAxisCount: (MediaQuery.sizeOf(context).width / 130).floor().clamp(3, 8),
@@ -122,13 +122,13 @@ class _UploadScreenState extends State<UploadScreen> {
             const SizedBox(height: 16),
             DropdownButtonFormField<String?>(
               initialValue: _category,
-              decoration: const InputDecoration(
-                labelText: '类别（可选）',
-                helperText: '已知类别可直接指定；不填则由系统自动识别',
+              decoration: InputDecoration(
+                labelText: tr('类别（可选）'),
+                helperText: tr('已知类别可直接指定；不填则由系统自动识别'),
                 border: OutlineInputBorder(),
               ),
               items: [
-                const DropdownMenuItem(value: null, child: Text('自动识别')),
+                DropdownMenuItem(value: null, child: Text(tr('自动识别'))),
                 for (final e in categories.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
               ],
               onChanged: (v) => setState(() => _category = v),
@@ -148,7 +148,7 @@ class _UploadScreenState extends State<UploadScreen> {
                   : const Icon(Icons.cloud_upload_outlined),
               label: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(_uploading ? '上传中…' : '上传 $validCount 张'),
+                child: Text(_uploading ? tr('上传中…') : tr('上传 {n} 张', {'n': validCount})),
               ),
             ),
           ),
@@ -199,7 +199,7 @@ class _UploadScreenState extends State<UploadScreen> {
 
   Widget _progressView(List<({String name, int clothesId, int jobId})> accepted) {
     return ListView(padding: const EdgeInsets.all(16), children: [
-      Text('已提交 ${accepted.length} 张，按顺序排队处理。可以离开此页面，处理会在后台继续。',
+      Text(tr('已提交 {n} 张，按顺序排队处理。可以离开此页面，处理会在后台继续。', {'n': accepted.length}),
           style: TextStyle(color: Theme.of(context).colorScheme.outline)),
       const SizedBox(height: 12),
       for (final a in accepted)
@@ -216,7 +216,7 @@ class _UploadScreenState extends State<UploadScreen> {
                 child: TextButton(
                   onPressed: () => Navigator.push(
                       context, MaterialPageRoute(builder: (_) => ClothesDetailScreen(clothesId: a.clothesId))),
-                  child: const Text('查看衣物'),
+                  child: Text(tr('查看衣物')),
                 ),
               ),
             ],
@@ -234,7 +234,7 @@ class _UploadScreenState extends State<UploadScreen> {
           _picked.clear();
           _rejected = [];
         }),
-        child: const Text('继续添加'),
+        child: Text(tr('继续添加')),
       ),
     ]);
   }

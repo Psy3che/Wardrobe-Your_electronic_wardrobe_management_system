@@ -46,6 +46,7 @@ class GarmentLabels(BaseModel):
     season: SeasonKey
     season_confidence: float = Field(description="0 到 1")
     description: str = Field(description="不超过 20 字的中文描述，例如：白色短袖棉质 T 恤")
+    description_en: str = Field(default="", description="同一描述的简短英文版本，例如：White cotton short-sleeve T-shirt")
 
 
 class LLMRecognitionError(RuntimeError):
@@ -165,6 +166,7 @@ def _result(labels: GarmentLabels, backend_name: str, model: str, usage: Dict) -
             "season": _clamp(labels.season_confidence),
         },
         "description": labels.description.strip()[:40],
+        "description_en": labels.description_en.strip()[:60],
         "backend": backend_name,
         "model": model,
         "usage": usage,
@@ -217,7 +219,7 @@ _JSON_FORMAT = (
     "\n\n只输出一个 json 对象，不要其他文字，字段如下：\n"
     '{"is_clothing": true, "category": "类别键", "category_confidence": 0.9, '
     '"color": "颜色键", "color_confidence": 0.9, "season": "季节键", "season_confidence": 0.8, '
-    '"description": "不超过 20 字的中文描述"}\n'
+    '"description": "不超过 20 字的中文描述", "description_en": "short English description"}\n'
     "category、color、season 必须使用上面词表中等号左边的英文键。"
 )
 

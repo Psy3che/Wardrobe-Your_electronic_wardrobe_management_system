@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../state/app_state.dart';
+import '../l10n/l10n.dart';
 
 /// 手动框选衣物区域（FR-03：主体残缺或自动分割错误时的兜底）。
 /// 返回原图像素坐标 [x0, y0, x1, y1]。
@@ -38,7 +39,7 @@ class _BoxSelectScreenState extends State<BoxSelectScreen> {
         _natural = Size(frame.image.width.toDouble(), frame.image.height.toDouble());
       });
     } catch (e) {
-      setState(() => _error = '原图加载失败');
+      setState(() => _error = tr('原图加载失败'));
     }
   }
 
@@ -48,11 +49,11 @@ class _BoxSelectScreenState extends State<BoxSelectScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('框选衣物'),
+        title: Text(tr('框选衣物')),
         actions: [
           TextButton(
             onPressed: (_rect == null || _rect!.width < 12 || _rect!.height < 12) ? null : _done,
-            child: const Text('重新分割'),
+            child: Text(tr('重新分割')),
           ),
         ],
       ),
@@ -61,9 +62,9 @@ class _BoxSelectScreenState extends State<BoxSelectScreen> {
           : _bytes == null
               ? const Center(child: CircularProgressIndicator())
               : Column(children: [
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.all(12),
-                    child: Text('在图片上拖动，框住要保留的那件衣物（尽量贴合边缘）。'),
+                    child: Text(tr('在图片上拖动，框住要保留的那件衣物（尽量贴合边缘）。')),
                   ),
                   Expanded(child: LayoutBuilder(builder: (context, c) {
                     final fitted = applyBoxFit(BoxFit.contain, _natural!, c.biggest).destination;

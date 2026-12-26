@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:image_picker/image_picker.dart';
+import '../l10n/l10n.dart';
 
 /// 平台适配层：拍照与相册选图（风险表"Flutter 双端平台差异"的收敛点）。
 /// image_picker 在 iOS 调用系统相机/相册，在 Web 使用文件选择框（移动浏览器可直接拍照）。
@@ -35,8 +36,8 @@ String? validateImage(PickedImage img) {
   final isWebp = b.length > 12 && b[8] == 0x57 && b[9] == 0x45 && b[10] == 0x42 && b[11] == 0x50;
   final ext = img.name.split('.').last.toLowerCase();
   if (!(isJpeg || isPng || isWebp)) {
-    return _allowedExt.contains(ext) ? '文件已损坏或格式不正确' : '不支持的格式（仅支持 JPEG / PNG / WEBP）';
+    return _allowedExt.contains(ext) ? tr('文件已损坏或格式不正确') : tr('不支持的格式（仅支持 JPEG / PNG / WEBP）');
   }
-  if (b.length > maxUploadBytes) return '文件超过 15 MB';
+  if (b.length > maxUploadBytes) return tr('文件超过 15 MB');
   return null;
 }

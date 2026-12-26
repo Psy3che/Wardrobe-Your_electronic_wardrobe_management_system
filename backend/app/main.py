@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import get_settings
 from .database import init_db
+from .i18n import LocalizeMiddleware
 from .pipeline import llm_recognition, segmentation
 from .pipeline.runner import runner
 from .routers import account, auth, clothes, demo, jobs, meta, outfits, stats, usage
@@ -46,6 +47,7 @@ app = FastAPI(
     description="数字衣橱管理系统后端服务：鉴权、衣物档案、图像处理流水线（质量判定/分割/增强/识别）、穿搭与统计。",
     lifespan=lifespan,
 )
+app.add_middleware(LocalizeMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,

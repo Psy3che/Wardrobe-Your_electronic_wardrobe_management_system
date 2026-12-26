@@ -5,6 +5,7 @@ import 'api/api_client.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
 import 'state/app_state.dart';
+import 'l10n/l10n.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,8 +19,13 @@ class WardrobeApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final seed = const Color(0xFF8B6F4E);
+    final lang = context.watch<AppState>().language;
     return MaterialApp(
-      title: '数字衣橱',
+      locale: lang.locale,
+      supportedLocales: [for (final l in AppLanguage.values) l.locale],
+      // Material / Cupertino / Widgets 内置文字（日期选择器、"粘贴"等）随语言切换
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      onGenerateTitle: (_) => tr('数字衣橱'),
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: seed),
@@ -27,7 +33,8 @@ class WardrobeApp extends StatelessWidget {
         scaffoldBackgroundColor: const Color(0xFFFAF8F5),
       ),
       darkTheme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.dark)),
-      home: const _Root(),
+      // 切换语言时整体重建界面，所有文字立即换成新语言
+      home: KeyedSubtree(key: ValueKey(lang), child: const _Root()),
     );
   }
 }

@@ -23,6 +23,7 @@ from ..config import get_settings
 from ..database import SessionLocal
 from ..models import Clothes, ProcessingJob, utcnow
 from ..vocab import CATEGORIES, COLOR_NAMES
+from ..i18n import VOCAB_EN
 from . import enhancement, quality, recognition, segmentation
 from .imaging import compose_rgba, pil_to_bgr
 
@@ -284,7 +285,12 @@ class _Context:
         self.item.recognition_confidence = {k: round(v, 3) for k, v in r.confidence.items()}
         self.item.pending_fields = [f for f in r.pending if f not in known]
         if not self.item.name:
-            self.item.name = r.name_hint or f"{COLOR_NAMES.get(r.color, '')}{CATEGORIES.get(r.category, '单品')}"
+            if self.params.get("lang") == "en":
+                self.item.name = r.name_hint_en or (
+                    f"{VOCAB_EN.get(COLOR_NAMES.get(r.color, ''), '')} {VOCAB_EN.get(CATEGORIES.get(r.category, ''), 'item')}"
+                ).strip().capitalize()
+            else:
+                self.item.name = r.name_hint or f"{COLOR_NAMES.get(r.color, '')}{CATEGORIES.get(r.category, '单品')}"
         self._version("recognition", r.versions)
         if "llm_error" in r.details:
             self.notices.append(f"AI 识别暂不可用（{r.details['llm_error']}），已改用本地算法")

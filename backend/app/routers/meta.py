@@ -1,9 +1,12 @@
 from __future__ import annotations
 
-from fastapi import APIRouter
+from typing import Optional
+
+from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from ..config import get_settings
+from ..i18n import SUPPORTED, parse_accept_language
 from ..pipeline import llm_recognition, recognition, segmentation
 from ..vocab import CATEGORIES, COLOR_NAMES, PALETTE, SEASONS
 
@@ -60,6 +63,33 @@ h1{font-size:1.6rem}h2{font-size:1.15rem;margin-top:1.8em}</style></head><body>
 </body></html>"""
 
 
+PRIVACY_HTML_EN = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Privacy notice · Digital Wardrobe</title>
+<style>body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;max-width:720px;margin:40px auto;padding:0 20px;line-height:1.7;color:#222}
+h1{font-size:1.6rem}h2{font-size:1.15rem;margin-top:1.8em}</style></head><body>
+<h1>Digital Wardrobe · Privacy notice</h1>
+<p>This system is a research prototype for the master's thesis "Design and Implementation of a Digital Wardrobe Management System with Image-Based Clothing Organization" at the Faculty of Informatics, University of Debrecen.</p>
+<h2>What data we process</h2>
+<ul><li>Account: your email address and a salted hash of your password (the plain-text password is never stored).</li>
+<li>Clothing photos you upload, and the cutouts, masks and enhanced images made from them. The app never scans your photo library or processes images you did not submit.</li>
+<li>Labels you enter or correct, your outfits and your wear log.</li>
+<li>Processing logs: the model versions, parameters and timing of each image job, kept for reproducibility and for the thesis.</li></ul>
+<h2>How the data is used</h2>
+<p>Only to provide wardrobe organization, search, outfit suggestions and usage statistics, and, anonymized and aggregated, to evaluate the algorithms. It is not used for advertising or any commercial purpose.</p>
+<h2>AI attribute recognition</h2>
+<p>If the operator turns on AI recognition, the <strong>background-removed garment cutout</strong> (without the original background, people or metadata such as location) is sent to the configured vision model service (Anthropic's Claude or DeepSeek) to determine category, color and season. This is the only data sent to a third party. Original photos and other personal data are not sent. The provider processes and stores what it receives under its API terms. When AI recognition is off, recognition runs entirely on this server.</p>
+<h2>Access control</h2>
+<p>Every API call requires a sign-in token. Images can only be read through authenticated endpoints; there are no public links. All traffic uses HTTPS.</p>
+<h2>Retention and deletion</h2>
+<p>Data is kept until you delete the item or your account, and at most six months after the thesis defense, when the demo instance and all its data are destroyed. At any time you can:</p>
+<ul><li>delete a single image or a whole item (the original, intermediate and enhanced images are deleted together);</li>
+<li>export all your data as a ZIP under "Me";</li>
+<li>delete your account, which immediately erases all your data and images with no copies kept.</li></ul>
+<h2>Contact</h2><p>For questions, contact the thesis author through the faculty.</p>
+</body></html>"""
+
+
 @router.get("/privacy", response_class=HTMLResponse, summary="隐私说明页面（公开访问）")
-def privacy():
-    return PRIVACY_HTML
+def privacy(request: Request, lang: Optional[str] = None):
+    lang = lang if lang in SUPPORTED else parse_accept_language(request.headers.get("accept-language"))
+    return PRIVACY_HTML_EN if lang == "en" else PRIVACY_HTML

@@ -12,6 +12,7 @@ from ..config import BACKEND_DIR
 from ..database import get_db
 from ..deps import get_current_user
 from ..models import Outfit, OutfitItem, UsageLog, User, utcnow
+from ..i18n import current_lang
 from ..pipeline.runner import runner
 from .clothes import create_item_from_bytes
 
@@ -39,12 +40,21 @@ DEMO_OUTFITS = [
     ("通勤正装", "黑色衬衫搭西装裤与大衣", ["top-3.jpg", "bottom-1.jpg", "outer-1.jpg", "shoe-2.jpg", "bag-1.jpg"], "winter", "通勤"),
     ("春日约会", "裹身连衣裙配白鞋与项链", ["dress-1.jpg", "shoe-1.jpg", "accessory-2.jpg"], "spring", "约会"),
 ]
+# 按导入时的界面语言生成示例搭配的名称、描述与场合
+DEMO_OUTFITS_EN = {
+    "周末休闲": ("Weekend casual", "Sweater with jeans, relaxed and comfortable", "Casual"),
+    "通勤正装": ("Office formal", "Black blouse with tailored trousers and a coat", "Work"),
+    "春日约会": ("Spring date", "Wrap dress with white sneakers and a necklace", "Date"),
+}
+DEMO_NOTE = {"zh": "示例数据", "en": "Sample data"}
+DEMO_OCCASIONS_EN = {"通勤": "Work", "休闲": "Casual", "约会": "Date"}
 
 
 @router.post("/import", summary="一键导入示例衣物与穿搭")
 def import_demo(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if not DEMO_DIR.exists():
         raise HTTPException(404, "示例数据目录不存在")
+    lang = current_lang.get()
     rng = random.Random(user.id)
     now = utcnow()
     created = {}
@@ -55,7 +65,7 @@ def import_demo(user: User = Depends(get_current_user), db: Session = Depends(ge
             continue
         item, job = create_item_from_bytes(
             db, user, path.read_bytes(),
-            extra={"brand": brand, "note": "示例数据"},
+            extra={"brand": brand, "note": DEMO_NOTE.get(lang, DEMO_NOTE["zh"])},
         )
         item.created_at = now - timedelta(days=rng.randint(20, 200))
         created[fname] = item
@@ -66,9 +76,13 @@ def import_demo(user: User = Depends(get_current_user), db: Session = Depends(ge
              "outer-1.jpg": 4, "bag-1.jpg": 7}.get(fname, rng.randint(0, 2))
         for _ in range(n):
             used = max(now - timedelta(days=rng.randint(0, 45)), item.created_at + timedelta(days=1))
-            db.add(UsageLog(clothes_id=item.id, used_at=used,
-                            occasion=rng.choice(["通勤", "休闲", "约会", None])))
+            occ = rng.choice(["通勤", "休闲", "约会", None])
+            if occ and lang == "en":
+                occ = DEMO_OCCASIONS_EN[occ]
+            db.add(UsageLog(clothes_id=item.id, used_at=used, occasion=occ))
     for name, desc, files, season, occasion in DEMO_OUTFITS:
+        if lang == "en":
+            name, desc, occasion = DEMO_OUTFITS_EN[name]
         ids = [created[f].id for f in files if f in created]
         if ids:
             o = Outfit(user_id=user.id, name=name, description=desc, season=season, occasion=occasion)

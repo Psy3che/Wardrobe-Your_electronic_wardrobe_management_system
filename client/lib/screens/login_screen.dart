@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api/api_client.dart';
 import '../config.dart';
 import '../state/app_state.dart';
+import '../l10n/l10n.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -38,7 +39,27 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final app = context.watch<AppState>();
     return Scaffold(
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        actions: [
+          PopupMenuButton<AppLanguage>(
+            tooltip: '语言 / Language',
+            initialValue: app.language,
+            onSelected: app.setLanguage,
+            itemBuilder: (_) => [for (final l in AppLanguage.values) PopupMenuItem(value: l, child: Text(l.nativeName))],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.translate, size: 20),
+                const SizedBox(width: 6),
+                Text(app.language.nativeName),
+              ]),
+            ),
+          ),
+        ],
+      ),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -49,15 +70,15 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Icon(Icons.checkroom, size: 64, color: cs.primary),
                 const SizedBox(height: 8),
-                Text('数字衣橱', textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium),
-                Text('拍照整理衣物 · 智能标注 · 搭配推荐', textAlign: TextAlign.center, style: TextStyle(color: cs.outline)),
+                Text(tr('数字衣橱'), textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium),
+                Text(tr('拍照整理衣物 · 智能标注 · 搭配推荐'), textAlign: TextAlign.center, style: TextStyle(color: cs.outline)),
                 const SizedBox(height: 32),
                 TextFormField(
                   controller: _email,
                   keyboardType: TextInputType.emailAddress,
                   autofillHints: const [AutofillHints.email],
-                  decoration: const InputDecoration(labelText: '邮箱', prefixIcon: Icon(Icons.mail_outline), border: OutlineInputBorder()),
-                  validator: (v) => (v == null || !v.contains('@')) ? '请输入有效邮箱' : null,
+                  decoration: InputDecoration(labelText: tr('邮箱'), prefixIcon: Icon(Icons.mail_outline), border: OutlineInputBorder()),
+                  validator: (v) => (v == null || !v.contains('@')) ? tr('请输入有效邮箱') : null,
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
@@ -66,7 +87,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   autofillHints: [_register ? AutofillHints.newPassword : AutofillHints.password],
                   onFieldSubmitted: (_) => _submit(),
                   decoration: InputDecoration(
-                    labelText: '密码',
+                    labelText: tr('密码'),
                     prefixIcon: const Icon(Icons.lock_outline),
                     border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
@@ -74,7 +95,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       onPressed: () => setState(() => _obscure = !_obscure),
                     ),
                   ),
-                  validator: (v) => (v == null || v.length < 8) ? '密码至少 8 位' : null,
+                  validator: (v) => (v == null || v.length < 8) ? tr('密码至少 8 位') : null,
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
@@ -87,7 +108,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     child: _busy
                         ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                        : Text(_register ? '注册' : '登录'),
+                        : Text(_register ? tr('注册') : tr('登录')),
                   ),
                 ),
                 TextButton(
@@ -95,13 +116,13 @@ class _LoginScreenState extends State<LoginScreen> {
                     _register = !_register;
                     _error = null;
                   }),
-                  child: Text(_register ? '已有账号？去登录' : '没有账号？注册'),
+                  child: Text(_register ? tr('已有账号？去登录') : tr('没有账号？注册')),
                 ),
                 const SizedBox(height: 16),
                 TextButton.icon(
                   icon: const Icon(Icons.privacy_tip_outlined, size: 18),
-                  label: const Text('隐私说明'),
-                  onPressed: () => launchUrl(Uri.parse('$apiBaseUrl/privacy')),
+                  label: Text(tr('隐私说明')),
+                  onPressed: () => launchUrl(Uri.parse('$apiBaseUrl/privacy?lang=${app.language.code}')),
                 ),
               ]),
             ),

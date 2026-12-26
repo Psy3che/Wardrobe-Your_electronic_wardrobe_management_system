@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../config.dart';
 import 'models.dart';
+import '../l10n/l10n.dart';
 
 /// 接口错误：携带面向用户的说明（NFR-05：失败说明原因）。
 class ApiException implements Exception {
@@ -38,17 +39,21 @@ class ApiClient {
     return Uri.parse('$baseUrl$path').replace(queryParameters: (q == null || q.isEmpty) ? null : q);
   }
 
-  Map<String, String> get _auth => tokens == null ? {} : {'Authorization': 'Bearer ${tokens!.access}'};
+  /// 每个请求都带上界面语言，后端据此返回对应语言的提示文字。
+  Map<String, String> get _auth => {
+        'Accept-Language': currentLanguage.code,
+        if (tokens != null) 'Authorization': 'Bearer ${tokens!.access}',
+      };
 
   Future<http.Response> _send(Future<http.Response> Function() fn, {bool retry = true}) async {
     http.Response r;
     try {
       r = await fn().timeout(const Duration(seconds: 60));
     } on TimeoutException {
-      throw ApiException('网络超时，请检查网络后重试', isNetwork: true);
+      throw ApiException(tr('网络超时，请检查网络后重试'), isNetwork: true);
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw ApiException('无法连接服务器，请检查网络后重试', isNetwork: true);
+      throw ApiException(tr('无法连接服务器，请检查网络后重试'), isNetwork: true);
     }
     if (r.statusCode == 401 && retry && tokens != null) {
       if (await _refresh()) return _send(fn, retry: false);
@@ -63,7 +68,7 @@ class ApiClient {
     return _refreshing ??= () async {
       try {
         final r = await _http.post(uri('/auth/refresh'),
-            headers: {'Content-Type': 'application/json'},
+            headers: {'Content-Type': 'application/json', 'Accept-Language': currentLanguage.code},
             body: jsonEncode({'refresh_token': tokens!.refresh}));
         if (r.statusCode != 200) return false;
         _setTokens(jsonDecode(r.body) as Map<String, dynamic>);
@@ -94,8 +99,8 @@ class ApiClient {
         return d.map((e) => (e as Map)['msg']?.toString().replaceFirst('Value error, ', '') ?? '').join('；');
       }
     } catch (_) {}
-    if (r.statusCode >= 500) return '服务器暂时不可用（${r.statusCode}），请稍后重试';
-    return '请求失败（${r.statusCode}）';
+    if (r.statusCode >= 500) return tr('服务器暂时不可用（{code}），请稍后重试', {'code': r.statusCode});
+    return tr('请求失败（{code}）', {'code': r.statusCode});
   }
 
   dynamic _json(http.Response r) => r.body.isEmpty ? null : jsonDecode(utf8.decode(r.bodyBytes));

@@ -7,6 +7,7 @@ import '../api/api_client.dart';
 import '../api/models.dart';
 import '../state/app_state.dart';
 import '../state/labels.dart';
+import '../l10n/l10n.dart';
 
 /// 轮询任务状态，按步骤展示进度（6.1：前端按步骤展示进度与状态）。
 class JobProgress extends StatefulWidget {
@@ -50,7 +51,7 @@ class _JobProgressState extends State<JobProgress> {
       }
     } on ApiException catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.isNetwork ? '网络不稳定，正在重试…' : e.message);
+      setState(() => _error = e.isNetwork ? tr('网络不稳定，正在重试…') : e.message);
       if (!e.isNetwork) return;
     }
     _timer = Timer(const Duration(milliseconds: 1200), _poll);
@@ -64,7 +65,7 @@ class _JobProgressState extends State<JobProgress> {
       return Row(children: [
         const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
         const SizedBox(width: 8),
-        Text(_error ?? '排队中…'),
+        Text(_error ?? tr('排队中…')),
       ]);
     }
     final stages = job.stageResults.keys.isEmpty ? <String>[] : stageNames.keys.toList();
@@ -73,10 +74,10 @@ class _JobProgressState extends State<JobProgress> {
         : stages.where((s) => job.stageResults.containsKey(s)).toList();
     if (widget.dense) {
       final text = switch (job.status) {
-        'queued' => '排队中',
+        'queued' => tr('排队中'),
         'running' => '${stageNames[job.stage] ?? job.stage}…',
-        'succeeded' => job.error == null ? '处理完成' : '完成（${job.error}）',
-        _ => '失败：${job.error ?? ''}',
+        'succeeded' => job.error == null ? tr('处理完成') : tr('完成（{e}）', {'e': job.error}),
+        _ => tr('失败：{e}', {'e': job.error ?? ''}),
       };
       return Row(children: [
         if (!job.done) const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
@@ -102,7 +103,7 @@ class _JobProgressState extends State<JobProgress> {
       if (job.status == 'failed')
         Padding(
           padding: const EdgeInsets.only(top: 6),
-          child: Text(job.error ?? '处理失败', style: TextStyle(color: cs.error)),
+          child: Text(job.error ?? tr('处理失败'), style: TextStyle(color: cs.error)),
         ),
     ]);
   }

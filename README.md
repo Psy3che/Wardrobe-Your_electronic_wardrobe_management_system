@@ -98,6 +98,15 @@ DeepSeek 默认模型为 `deepseek-flash`（需支持图片输入），可用 `W
 - `CONFIDENCE_THRESHOLD`：识别置信度阈值
 - 质量与保真阈值
 
+## 界面语言
+
+支持简体中文和英文，默认中文。在登录页右上角，或「我的 → 通用 → 语言 / Language」切换，选择会保存在本机，下次打开保持不变。
+
+- 客户端文字：`client/lib/l10n/`。代码里写 `tr('中文原文')`，英文写在 `en.dart` 里（以中文原文为键）。测试 `client/test/l10n_test.dart` 会检查每条界面文字都有英文、占位符一致。
+- 后端文字（错误提示、处理说明、推荐理由、隐私说明页）：`backend/app/i18n.py`。客户端每个请求带 `Accept-Language`，后端按它返回对应语言。
+- 衣物名称和示例搭配名称在**创建时**按当时的界面语言生成，之后切换语言不会改名（名称可以手动修改）。
+- 新增语言：复制 `en.dart` 翻译后在 `l10n.dart` 的 `AppLanguage` 和 `_tables` 里登记；后端在 `i18n.py` 加对应的表。
+
 ## 部署
 
 参见 `deploy/nginx.conf`：Nginx 托管 Web 静态资源、反向代理后端，并统一处理 TLS。后端用 `deploy/wardrobe-api.service` 常驻运行。也可以用 `deploy/docker-compose.yml` 在本地一键启动。

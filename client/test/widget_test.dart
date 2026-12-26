@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:wardrobe_client/api/api_client.dart';
+import 'package:wardrobe_client/l10n/l10n.dart';
 import 'package:wardrobe_client/main.dart';
 import 'package:wardrobe_client/platform/image_source.dart';
 import 'package:wardrobe_client/state/app_state.dart';
@@ -33,6 +34,34 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '注册'));
     await tester.pumpAndSettle();
     expect(find.text('请输入有效邮箱'), findsOneWidget);
+  });
+
+  testWidgets('默认中文，可在登录页切换为英文并记住选择，请求带上语言', (tester) async {
+    String? sentLang;
+    final api = ApiClient(baseUrl: 'http://test', client: MockClient((req) async {
+      sentLang = req.headers['Accept-Language'];
+      return _json({'detail': 'x'}, 401);
+    }));
+    final state = AppState(api);
+    await state.restore();
+    addTearDown(() => currentLanguage = AppLanguage.zh);
+    await tester.pumpWidget(ChangeNotifierProvider.value(value: state, child: const WardrobeApp()));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, '登录'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('语言 / Language'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('English').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Digital Wardrobe'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
+    expect((await SharedPreferences.getInstance()).getString('language'), 'en');
+
+    await tester.enterText(find.byType(TextFormField).first, 'a@b.co');
+    await tester.enterText(find.byType(TextFormField).last, '12345678');
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.pumpAndSettle();
+    expect(sentLang, 'en');
   });
 
   test('访问令牌过期时自动刷新并重试', () async {

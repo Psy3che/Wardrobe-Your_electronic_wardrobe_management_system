@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api/api_client.dart';
+import '../l10n/l10n.dart';
 
 void showMessage(BuildContext context, String text, {bool error = false}) {
   final cs = Theme.of(context).colorScheme;
@@ -29,7 +30,7 @@ Future<T?> guard<T>(BuildContext context, Future<T> Function() action, {String? 
         backgroundColor: cs.error,
         behavior: SnackBarBehavior.floating,
         action: e.isNetwork
-            ? SnackBarAction(label: '重试', textColor: cs.onError, onPressed: () => guard(context, action, success: success))
+            ? SnackBarAction(label: tr('重试'), textColor: cs.onError, onPressed: () => guard(context, action, success: success))
             : null,
       ));
     return null;
@@ -38,18 +39,18 @@ Future<T?> guard<T>(BuildContext context, Future<T> Function() action, {String? 
 
 /// 关键操作二次确认（NFR-05）。
 Future<bool> confirm(BuildContext context, String title, String message,
-    {String ok = '确定', bool destructive = false}) async {
+    {String? ok, bool destructive = false}) async {
   final r = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text(title),
       content: Text(message),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('取消'))),
         FilledButton(
           style: destructive ? FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error) : null,
           onPressed: () => Navigator.pop(ctx, true),
-          child: Text(ok),
+          child: Text(ok ?? tr('确定')),
         ),
       ],
     ),
@@ -71,7 +72,7 @@ class ErrorRetry extends StatelessWidget {
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center),
             const SizedBox(height: 12),
-            FilledButton.tonal(onPressed: onRetry, child: const Text('重试')),
+            FilledButton.tonal(onPressed: onRetry, child: Text(tr('重试'))),
           ]),
         ),
       );

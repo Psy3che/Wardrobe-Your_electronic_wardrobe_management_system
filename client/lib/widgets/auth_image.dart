@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../state/app_state.dart';
+import '../l10n/l10n.dart';
 
 /// 鉴权图片：携带令牌请求图片接口（后端不提供公开直链，NFR-03）。
 /// 内存 LRU 缓存；路径中带版本号，重新处理后自动刷新。
@@ -79,7 +80,7 @@ class _AuthImageState extends State<AuthImage> {
             color: bg,
             child: Center(
               child: IconButton(
-                tooltip: '加载失败，点击重试',
+                tooltip: tr('加载失败，点击重试'),
                 icon: const Icon(Icons.refresh),
                 onPressed: () => setState(_load),
               ),

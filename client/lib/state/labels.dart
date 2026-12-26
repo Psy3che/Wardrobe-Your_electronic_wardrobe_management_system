@@ -1,20 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 
-/// 标签词表（与后端 app/vocab.py 一致）。
-const categories = <String, String>{
-  'top': '上衣',
-  'pants': '裤装',
-  'skirt': '裙装',
-  'outerwear': '外套',
-  'dress': '连衣裙',
-  'shoes': '鞋履',
-  'bag': '包袋',
-  'accessory': '配饰',
-};
+import '../l10n/l10n.dart';
 
-const seasons = <String, String>{'spring': '春', 'summer': '夏', 'autumn': '秋', 'winter': '冬', 'all': '四季'};
+/// 标签词表（键与后端 app/vocab.py 一致）。显示名称按当前语言取，所以都是 getter。
+Map<String, String> get categories => {
+      'top': tr('上衣'),
+      'pants': tr('裤装'),
+      'skirt': tr('裙装'),
+      'outerwear': tr('外套'),
+      'dress': tr('连衣裙'),
+      'shoes': tr('鞋履'),
+      'bag': tr('包袋'),
+      'accessory': tr('配饰'),
+    };
 
-const colors = <String, (String, Color)>{
+Map<String, String> get seasons =>
+    {'spring': tr('春'), 'summer': tr('夏'), 'autumn': tr('秋'), 'winter': tr('冬'), 'all': tr('四季')};
+
+const _colorValues = <String, (String, Color)>{
   'black': ('黑色', Color(0xFF191919)),
   'white': ('白色', Color(0xFFF5F5F2)),
   'gray': ('灰色', Color(0xFF8C8C8C)),
@@ -34,57 +37,59 @@ const colors = <String, (String, Color)>{
   'purple': ('紫色', Color(0xFF783CA0)),
 };
 
-const fieldNames = {'category': '类别', 'color': '颜色', 'season': '季节'};
+Map<String, (String, Color)> get colors => {for (final e in _colorValues.entries) e.key: (tr(e.value.$1), e.value.$2)};
 
-String categoryName(String? k) => categories[k] ?? '未分类';
-String seasonName(String? k) => seasons[k] ?? '未知';
-String colorName(String? k) => colors[k]?.$1 ?? '未知';
+Map<String, String> get fieldNames => {'category': tr('类别'), 'color': tr('颜色'), 'season': tr('季节')};
+
+String categoryName(String? k) => categories[k] ?? tr('未分类');
+String seasonName(String? k) => seasons[k] ?? tr('未知');
+String colorName(String? k) => colors[k]?.$1 ?? tr('未知');
 Color colorSwatch(String? k, [String? hex]) {
   if (hex != null && hex.length == 7) {
     final v = int.tryParse(hex.substring(1), radix: 16);
     if (v != null) return Color(0xFF000000 | v);
   }
-  return colors[k]?.$2 ?? Colors.grey;
+  return _colorValues[k]?.$2 ?? Colors.grey;
 }
 
 /// 质量分流状态（FR-04）。
 (String, Color, IconData) qualityLabel(String status) => switch (status) {
-      'pass' => ('质量达标', Colors.green, Icons.check_circle_outline),
-      'enhance' => ('已建议增强', Colors.orange, Icons.auto_fix_high),
-      'recapture' => ('建议重拍', Colors.red, Icons.camera_alt_outlined),
-      _ => ('待判定', Colors.grey, Icons.hourglass_empty),
+      'pass' => (tr('质量达标'), Colors.green, Icons.check_circle_outline),
+      'enhance' => (tr('已建议增强'), Colors.orange, Icons.auto_fix_high),
+      'recapture' => (tr('建议重拍'), Colors.red, Icons.camera_alt_outlined),
+      _ => (tr('待判定'), Colors.grey, Icons.hourglass_empty),
     };
 
 /// 图像生成方式说明（6.4：必须如实告知，不得把未增强图标为已优化）。
 String enhancementLabel(String? mode, [String? quality]) => switch (mode) {
-      'none' when quality == 'pass' => '质量达标，无需增强（显示分割结果）',
-      'none' when quality == 'recapture' => '未增强（建议重拍，不对残缺图做修复）',
-      'full' => '已增强（基础增强 + 蒙版内局部复原）',
-      'basic' => '已增强（去噪 / 光照均衡 / 锐化）',
-      'basic_fallback' => '基础增强（局部复原未通过校验，已回退）',
-      'none' => '未增强（显示原始分割结果）',
-      _ => '处理中',
+      'none' when quality == 'pass' => tr('质量达标，无需增强（显示分割结果）'),
+      'none' when quality == 'recapture' => tr('未增强（建议重拍，不对残缺图做修复）'),
+      'full' => tr('已增强（基础增强 + 蒙版内局部复原）'),
+      'basic' => tr('已增强（去噪 / 光照均衡 / 锐化）'),
+      'basic_fallback' => tr('基础增强（局部复原未通过校验，已回退）'),
+      'none' => tr('未增强（显示原始分割结果）'),
+      _ => tr('处理中'),
     };
 
 String segmentationLabel(String? m) {
-  if (m == null) return '处理中';
-  final manual = m.endsWith('+box') ? '，手动框选' : '';
+  if (m == null) return tr('处理中');
+  final manual = m.endsWith('+box') ? tr('，手动框选') : '';
   final base = m.replaceAll('+box', '');
   final name = switch (base) {
-    'sam' => 'SAM 提示式分割',
-    'rembg' => 'U²-Net 显著性分割',
-    'grabcut' => '传统方法（颜色+边缘+GrabCut）',
-    'none' => '自动分割不可用',
+    'sam' => tr('SAM 提示式分割'),
+    'rembg' => tr('U²-Net 显著性分割'),
+    'grabcut' => tr('传统方法（颜色+边缘+GrabCut）'),
+    'none' => tr('自动分割不可用'),
     _ => base,
   };
   return '$name$manual';
 }
 
-const stageNames = {
-  'validate': '接收与校验',
-  'quality': '质量判定',
-  'segmentation': '衣物分割',
-  'enhancement': '增强修复',
-  'recognition': '属性识别',
-  'persist': '落库建档',
-};
+Map<String, String> get stageNames => {
+      'validate': tr('接收与校验'),
+      'quality': tr('质量判定'),
+      'segmentation': tr('衣物分割'),
+      'enhancement': tr('增强修复'),
+      'recognition': tr('属性识别'),
+      'persist': tr('落库建档'),
+    };

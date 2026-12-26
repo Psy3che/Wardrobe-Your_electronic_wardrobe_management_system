@@ -9,6 +9,7 @@ import '../widgets/auth_image.dart';
 import '../widgets/clothes_card.dart';
 import '../widgets/common.dart';
 import 'clothes_detail_screen.dart';
+import '../l10n/l10n.dart';
 
 /// 穿搭组合与推荐（FR-10 / FR-11）。
 class OutfitsScreen extends StatelessWidget {
@@ -20,8 +21,8 @@ class OutfitsScreen extends StatelessWidget {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('搭配'),
-          bottom: const TabBar(tabs: [Tab(text: '我的搭配'), Tab(text: '智能推荐')]),
+          title: Text(tr('搭配')),
+          bottom: TabBar(tabs: [Tab(text: tr('我的搭配')), Tab(text: tr('智能推荐'))]),
         ),
         body: const TabBarView(children: [_OutfitList(), RecommendView()]),
         floatingActionButton: Builder(
@@ -31,7 +32,7 @@ class OutfitsScreen extends StatelessWidget {
               if (ok == true && context.mounted) context.read<AppState>().wardrobeChanged();
             },
             icon: const Icon(Icons.add),
-            label: const Text('自由组合'),
+            label: Text(tr('自由组合')),
           ),
         ),
       ),
@@ -75,7 +76,7 @@ class _OutfitListState extends State<_OutfitList> {
         if (!snap.hasData) return const Center(child: CircularProgressIndicator());
         final list = snap.data!;
         if (list.isEmpty) {
-          return const EmptyHint(icon: Icons.style_outlined, text: '还没有保存的搭配\n可以自由组合，或在"智能推荐"中保存');
+          return EmptyHint(icon: Icons.style_outlined, text: tr('还没有保存的搭配\n可以自由组合，或在"智能推荐"中保存'));
         }
         return RefreshIndicator(
           onRefresh: _reload,
@@ -106,7 +107,7 @@ class _OutfitCard extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(child: Text(outfit.name, style: Theme.of(context).textTheme.titleMedium)),
-            if (outfit.source == 'recommended') Chip(label: const Text('推荐'), visualDensity: VisualDensity.compact, backgroundColor: cs.tertiaryContainer),
+            if (outfit.source == 'recommended') Chip(label: Text(tr('推荐')), visualDensity: VisualDensity.compact, backgroundColor: cs.tertiaryContainer),
             if (outfit.season != null) ...[const SizedBox(width: 4), Chip(label: Text(seasonName(outfit.season)), visualDensity: VisualDensity.compact)],
           ]),
           if (outfit.description != null && outfit.description!.isNotEmpty)
@@ -116,20 +117,20 @@ class _OutfitCard extends StatelessWidget {
           Row(mainAxisAlignment: MainAxisAlignment.end, children: [
             TextButton.icon(
               icon: const Icon(Icons.delete_outline, size: 18),
-              label: const Text('删除'),
+              label: Text(tr('删除')),
               onPressed: () async {
-                if (await confirm(context, '删除搭配', '确定删除"${outfit.name}"？衣物本身不会被删除。', ok: '删除', destructive: true)) {
+                if (await confirm(context, tr('删除搭配'), tr('确定删除"{name}"？衣物本身不会被删除。', {'name': outfit.name}), ok: tr('删除'), destructive: true)) {
                   if (!context.mounted) return;
-                  await guard(context, () => api.deleteOutfit(outfit.id), success: '已删除');
+                  await guard(context, () => api.deleteOutfit(outfit.id), success: tr('已删除'));
                   onChanged();
                 }
               },
             ),
             FilledButton.tonalIcon(
               icon: const Icon(Icons.check, size: 18),
-              label: const Text('今天穿这套'),
+              label: Text(tr('今天穿这套')),
               onPressed: () async {
-                await guard(context, () => api.logWear(outfitId: outfit.id, occasion: outfit.occasion), success: '已记录整套穿着');
+                await guard(context, () => api.logWear(outfitId: outfit.id, occasion: outfit.occasion), success: tr('已记录整套穿着'));
                 if (context.mounted) context.read<AppState>().wardrobeChanged();
               },
             ),
@@ -182,7 +183,7 @@ class RecommendScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(anchor == null ? '智能推荐' : '用「${anchor!.name}」搭配')),
+        appBar: AppBar(title: Text(anchor == null ? tr('智能推荐') : tr('用「{name}」搭配', {'name': anchor!.name}))),
         body: RecommendView(anchor: anchor),
       );
 }
@@ -229,15 +230,15 @@ class _RecommendViewState extends State<RecommendView> with AutomaticKeepAliveCl
   }
 
   Future<void> _save(Recommendation r) async {
-    final name = TextEditingController(text: '${seasonName(r.season)}季推荐搭配');
+    final name = TextEditingController(text: tr('{season}季推荐搭配', {'season': seasonName(r.season)}));
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('保存搭配'),
-        content: TextField(controller: name, decoration: const InputDecoration(labelText: '名称'), autofocus: true),
+        title: Text(tr('保存搭配')),
+        content: TextField(controller: name, decoration: InputDecoration(labelText: tr('名称')), autofocus: true),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('保存')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('取消'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('保存'))),
         ],
       ),
     );
@@ -246,13 +247,13 @@ class _RecommendViewState extends State<RecommendView> with AutomaticKeepAliveCl
     final saved = await guard(
       context,
       () => api.createOutfit({
-        'name': name.text.trim().isEmpty ? '推荐搭配' : name.text.trim(),
+        'name': name.text.trim().isEmpty ? tr('推荐搭配') : name.text.trim(),
         'description': r.reasons.join('；'),
         'clothes_ids': [for (final c in r.items) c.id],
         'season': r.season,
         'source': 'recommended',
       }),
-      success: '已保存到"我的搭配"',
+      success: tr('已保存到"我的搭配"'),
     );
     if (saved != null && mounted) context.read<AppState>().wardrobeChanged();
   }
@@ -262,10 +263,10 @@ class _RecommendViewState extends State<RecommendView> with AutomaticKeepAliveCl
     super.build(context);
     final cs = Theme.of(context).colorScheme;
     return ListView(padding: const EdgeInsets.all(16), children: [
-      Text('按季节一致、色彩协调、使用频次均衡三条规则推荐，并给出理由。', style: TextStyle(color: cs.outline)),
+      Text(tr('按季节一致、色彩协调、使用频次均衡三条规则推荐，并给出理由。'), style: TextStyle(color: cs.outline)),
       const SizedBox(height: 12),
       Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        ChoiceChip(label: const Text('当季'), selected: _season == null, onSelected: (_) => setState(() => _season = null)),
+        ChoiceChip(label: Text(tr('当季')), selected: _season == null, onSelected: (_) => setState(() => _season = null)),
         for (final e in seasons.entries.where((e) => e.key != 'all'))
           ChoiceChip(label: Text(e.value), selected: _season == e.key, onSelected: (_) => setState(() => _season = e.key)),
         FilledButton.icon(
@@ -273,13 +274,13 @@ class _RecommendViewState extends State<RecommendView> with AutomaticKeepAliveCl
           icon: _loading
               ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
               : const Icon(Icons.auto_awesome),
-          label: Text(_recs == null ? '获取推荐' : '换一批'),
+          label: Text(_recs == null ? tr('获取推荐') : tr('换一批')),
         ),
       ]),
       const SizedBox(height: 16),
       if (_error != null) Text(_error!, style: TextStyle(color: cs.error)),
       if (_recs != null && _recs!.isEmpty)
-        const EmptyHint(icon: Icons.search_off, text: '当前衣橱里凑不出符合条件的组合\n至少需要一件上衣+一件下装，或一条连衣裙'),
+        EmptyHint(icon: Icons.search_off, text: tr('当前衣橱里凑不出符合条件的组合\n至少需要一件上衣+一件下装，或一条连衣裙')),
       for (final r in _recs ?? <Recommendation>[])
         Card(
           margin: const EdgeInsets.only(bottom: 12),
@@ -287,9 +288,9 @@ class _RecommendViewState extends State<RecommendView> with AutomaticKeepAliveCl
             padding: const EdgeInsets.all(12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Text('${seasonName(r.season)}季组合', style: Theme.of(context).textTheme.titleMedium),
+                Text(tr('{season}季组合', {'season': seasonName(r.season)}), style: Theme.of(context).textTheme.titleMedium),
                 const Spacer(),
-                Text('匹配度 ${(r.score * 100).round()}', style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600)),
+                Text(tr('匹配度 {n}', {'n': (r.score * 100).round()}), style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600)),
               ]),
               const SizedBox(height: 8),
               _ItemStrip(items: r.items),
@@ -305,7 +306,7 @@ class _RecommendViewState extends State<RecommendView> with AutomaticKeepAliveCl
                 ),
               Align(
                 alignment: Alignment.centerRight,
-                child: TextButton.icon(onPressed: () => _save(r), icon: const Icon(Icons.bookmark_add_outlined), label: const Text('保存')),
+                child: TextButton.icon(onPressed: () => _save(r), icon: const Icon(Icons.bookmark_add_outlined), label: Text(tr('保存'))),
               ),
             ]),
           ),
@@ -357,23 +358,23 @@ class _OutfitBuilderScreenState extends State<OutfitBuilderScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
-          title: const Text('保存搭配'),
+          title: Text(tr('保存搭配')),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(controller: name, decoration: const InputDecoration(labelText: '名称'), autofocus: true),
-            TextField(controller: desc, decoration: const InputDecoration(labelText: '描述（可选）')),
+            TextField(controller: name, decoration: InputDecoration(labelText: tr('名称')), autofocus: true),
+            TextField(controller: desc, decoration: InputDecoration(labelText: tr('描述（可选）'))),
             DropdownButtonFormField<String?>(
               initialValue: season,
-              decoration: const InputDecoration(labelText: '季节（可选）'),
+              decoration: InputDecoration(labelText: tr('季节（可选）')),
               items: [
-                const DropdownMenuItem(value: null, child: Text('不指定')),
+                DropdownMenuItem(value: null, child: Text(tr('不指定'))),
                 for (final e in seasons.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
               ],
               onChanged: (v) => set(() => season = v),
             ),
           ]),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('保存')),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('取消'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('保存'))),
           ],
         ),
       ),
@@ -383,12 +384,12 @@ class _OutfitBuilderScreenState extends State<OutfitBuilderScreen> {
     final r = await guard(
       context,
       () => api.createOutfit({
-        'name': name.text.trim().isEmpty ? '我的搭配' : name.text.trim(),
+        'name': name.text.trim().isEmpty ? tr('我的搭配') : name.text.trim(),
         if (desc.text.trim().isNotEmpty) 'description': desc.text.trim(),
         'clothes_ids': _selected.toList(),
         'season': ?season,
       }),
-      success: '搭配已保存',
+      success: tr('搭配已保存'),
     );
     if (r != null && mounted) Navigator.pop(context, true);
   }
@@ -400,9 +401,9 @@ class _OutfitBuilderScreenState extends State<OutfitBuilderScreen> {
     final cols = (MediaQuery.sizeOf(context).width / 150).floor().clamp(3, 8);
     return Scaffold(
       appBar: AppBar(
-        title: Text('自由组合（已选 ${_selected.length}）'),
+        title: Text(tr('自由组合（已选 {n}）', {'n': _selected.length})),
         actions: [
-          FilledButton(onPressed: _selected.isEmpty ? null : _save, child: const Text('保存')),
+          FilledButton(onPressed: _selected.isEmpty ? null : _save, child: Text(tr('保存'))),
           const SizedBox(width: 12),
         ],
       ),
@@ -422,7 +423,7 @@ class _OutfitBuilderScreenState extends State<OutfitBuilderScreen> {
                       scrollDirection: Axis.horizontal,
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       children: [
-                        Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: const Text('全部'), selected: _category == null, onSelected: (_) => setState(() => _category = null))),
+                        Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: Text(tr('全部')), selected: _category == null, onSelected: (_) => setState(() => _category = null))),
                         for (final e in categories.entries)
                           Padding(
                             padding: const EdgeInsets.only(right: 6),
@@ -433,7 +434,7 @@ class _OutfitBuilderScreenState extends State<OutfitBuilderScreen> {
                   ),
                   Expanded(
                     child: shown!.isEmpty
-                        ? const EmptyHint(icon: Icons.checkroom, text: '这个分类下还没有衣物')
+                        ? EmptyHint(icon: Icons.checkroom, text: tr('这个分类下还没有衣物'))
                         : GridView.builder(
                             padding: const EdgeInsets.all(12),
                             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(

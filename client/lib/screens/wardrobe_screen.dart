@@ -11,6 +11,7 @@ import '../widgets/clothes_card.dart';
 import '../widgets/common.dart';
 import 'clothes_detail_screen.dart';
 import 'upload_screen.dart';
+import '../l10n/l10n.dart';
 
 /// 衣橱总览与检索（FR-08）：网格浏览，按类别/颜色/季节/使用频次筛选，关键字搜索。
 class WardrobeScreen extends StatefulWidget {
@@ -33,8 +34,8 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   Timer? _debounce, _refreshTimer;
 
   static const _pageSize = 50;
-  static const _sorts = {'newest': '最新入库', 'oldest': '最早入库', 'most_worn': '穿着最多', 'least_worn': '穿着最少', 'name': '名称'};
-  static const _frequencies = {'never': '从未穿过', 'rare': '1–3 次', 'often': '4 次以上'};
+  static Map<String, String> get _sorts => {'newest': tr('最新入库'), 'oldest': tr('最早入库'), 'most_worn': tr('穿着最多'), 'least_worn': tr('穿着最少'), 'name': tr('名称')};
+  static Map<String, String> get _frequencies => {'never': tr('从未穿过'), 'rare': tr('1–3 次'), 'often': tr('4 次以上')};
 
   @override
   void initState() {
@@ -143,10 +144,10 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     final cols = (width / 190).floor().clamp(2, 8);
     return Scaffold(
       appBar: AppBar(
-        title: Text('我的衣橱${_total > 0 ? '（$_total）' : ''}'),
+        title: Text(_total > 0 ? tr('我的衣橱（{n}）', {'n': _total}) : tr('我的衣橱')),
         actions: [
           PopupMenuButton<String>(
-            tooltip: '排序',
+            tooltip: tr('排序'),
             icon: const Icon(Icons.sort),
             initialValue: _sort,
             onSelected: (v) {
@@ -158,7 +159,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
           Badge(
             isLabelVisible: _activeFilters > 0,
             label: Text('$_activeFilters'),
-            child: IconButton(icon: const Icon(Icons.tune), tooltip: '筛选', onPressed: _openFilters),
+            child: IconButton(icon: const Icon(Icons.tune), tooltip: tr('筛选'), onPressed: _openFilters),
           ),
           const SizedBox(width: 8),
         ],
@@ -169,7 +170,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
               child: SearchBar(
                 controller: _search,
-                hintText: '搜索名称、品牌或备注',
+                hintText: tr('搜索名称、品牌或备注'),
                 leading: const Icon(Icons.search),
                 elevation: const WidgetStatePropertyAll(0),
                 onChanged: _onSearch,
@@ -188,7 +189,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 children: [
-                  _chip('全部', _category == null, () => _category = null),
+                  _chip(tr('全部'), _category == null, () => _category = null),
                   for (final e in categories.entries) _chip(e.value, _category == e.key, () => _category = _category == e.key ? null : e.key),
                 ],
               ),
@@ -199,7 +200,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _openUpload,
         icon: const Icon(Icons.add_a_photo_outlined),
-        label: const Text('添加衣物'),
+        label: Text(tr('添加衣物')),
       ),
       body: RefreshIndicator(
         onRefresh: _reload,
@@ -228,10 +229,10 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
         const SizedBox(height: 80),
         EmptyHint(
           icon: filtered ? Icons.filter_alt_off : Icons.checkroom,
-          text: filtered ? '没有符合条件的衣物' : '衣橱还是空的\n拍一张衣物照片开始吧',
+          text: filtered ? tr('没有符合条件的衣物') : tr('衣橱还是空的\n拍一张衣物照片开始吧'),
           action: filtered
-              ? TextButton(onPressed: _clearFilters, child: const Text('清除筛选'))
-              : FilledButton.icon(onPressed: _openUpload, icon: const Icon(Icons.add_a_photo), label: const Text('添加衣物')),
+              ? TextButton(onPressed: _clearFilters, child: Text(tr('清除筛选')))
+              : FilledButton.icon(onPressed: _openUpload, icon: const Icon(Icons.add_a_photo), label: Text(tr('添加衣物'))),
         ),
       ]);
     }
@@ -286,7 +287,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              section('颜色', Wrap(spacing: 6, runSpacing: 6, children: [
+              section(tr('颜色'), Wrap(spacing: 6, runSpacing: 6, children: [
                 for (final e in colors.entries)
                   FilterChip(
                     avatar: CircleAvatar(backgroundColor: e.value.$2, radius: 8),
@@ -295,25 +296,25 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                     onSelected: (_) => set(() => _color = _color == e.key ? null : e.key),
                   ),
               ])),
-              section('季节', Wrap(spacing: 6, children: [
+              section(tr('季节'), Wrap(spacing: 6, children: [
                 for (final e in seasons.entries.where((e) => e.key != 'all'))
                   FilterChip(label: Text(e.value), selected: _season == e.key,
                       onSelected: (_) => set(() => _season = _season == e.key ? null : e.key)),
               ])),
-              section('使用频次', Wrap(spacing: 6, children: [
+              section(tr('使用频次'), Wrap(spacing: 6, children: [
                 for (final e in _frequencies.entries)
                   FilterChip(label: Text(e.value), selected: _frequency == e.key,
                       onSelected: (_) => set(() => _frequency = _frequency == e.key ? null : e.key)),
               ])),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('仅看有待确认标签的衣物'),
+                title: Text(tr('仅看有待确认标签的衣物')),
                 value: _pendingOnly,
                 onChanged: (v) => set(() => _pendingOnly = v),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('仅看收藏'),
+                title: Text(tr('仅看收藏')),
                 value: _favOnly,
                 onChanged: (v) => set(() => _favOnly = v),
               ),
@@ -322,9 +323,9 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                 TextButton(onPressed: () {
                   Navigator.pop(ctx);
                   _clearFilters();
-                }, child: const Text('重置')),
+                }, child: Text(tr('重置'))),
                 const Spacer(),
-                FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('完成')),
+                FilledButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('完成'))),
               ]),
             ]),
           ),
