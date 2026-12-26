@@ -179,6 +179,7 @@ EN: Dict[str, str] = {
     "未配置商品图生成服务": "No product image service is configured",
     "生成商品图超时": "Generating the product image timed out",
     "无法连接商品图生成服务": "Can't reach the product image service",
+    "无法连接商品图生成服务（{e}）": "Can't reach the product image service ({e})",
     "火山方舟 API 密钥无效，或未开通该图片生成模型": "The Volcengine Ark API key is invalid, or the image model isn't enabled",
     "火山方舟 API 返回错误 {code}": "Volcengine Ark API returned error {code}",
     "火山方舟没有返回图片": "Volcengine Ark returned no image",

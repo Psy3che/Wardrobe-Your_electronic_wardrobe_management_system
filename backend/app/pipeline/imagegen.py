@@ -109,8 +109,10 @@ def _error_detail(r: httpx.Response) -> str:
         j = r.json()
     except Exception:  # noqa: BLE001
         return ""
-    err = j.get("error") if isinstance(j.get("error"), dict) else {}
-    return str(err.get("message") or j.get("message") or j.get("code") or "")[:150]
+    if not isinstance(j, dict):
+        return ""
+    err = next((j[k] for k in ("error", "errors") if isinstance(j.get(k), dict)), {})
+    return str(err.get("message") or j.get("message") or err.get("code") or j.get("code") or "")[:300]
 
 
 def _download(client: httpx.Client, url: str) -> Image.Image:
@@ -185,7 +187,7 @@ def _generate_modelscope(client: httpx.Client, image_uri: str, prompt: str) -> I
                     json={"model": s.modelscope_image_model, "prompt": prompt, "image_url": [image_uri]},
                     headers={**auth, "X-ModelScope-Async-Mode": "true"})
     if r.status_code in (401, 403):
-        detail = _error_detail(r) or r.text[:150]
+        detail = _error_detail(r) or r.text[:300]
         log.warning("魔搭 API 拒绝（%s）：%s", r.status_code, detail)
         raise ImageGenError(f"魔搭 API 密钥无效，或账号未绑定阿里云、未开通 API-Inference（{r.status_code} {detail}）")
     if r.status_code == 429:
@@ -230,5 +232,6 @@ def generate(photo_crop: Image.Image, description: str, category: Optional[str])
     except httpx.TimeoutException as e:
         raise ImageGenError("生成商品图超时") from e
     except httpx.HTTPError as e:
-        raise ImageGenError("无法连接商品图生成服务") from e
+        log.warning("商品图生成服务连接失败：%r", e)
+        raise ImageGenError(f"无法连接商品图生成服务（{type(e).__name__}）") from e
     return img, f"ai:{b}:{_model()}"
