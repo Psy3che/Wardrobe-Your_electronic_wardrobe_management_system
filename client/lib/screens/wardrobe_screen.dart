@@ -10,7 +10,9 @@ import '../state/labels.dart';
 import '../widgets/clothes_card.dart';
 import '../widgets/common.dart';
 import 'clothes_detail_screen.dart';
+import 'parse_screen.dart';
 import 'upload_screen.dart';
+import '../theme.dart';
 import '../l10n/l10n.dart';
 
 /// 衣橱总览与检索（FR-08）：网格浏览，按类别/颜色/季节/使用频次筛选，关键字搜索。
@@ -143,36 +145,43 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     final width = MediaQuery.sizeOf(context).width;
     final cols = (width / 190).floor().clamp(2, 8);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_total > 0 ? tr('我的衣橱（{n}）', {'n': _total}) : tr('我的衣橱')),
-        actions: [
-          PopupMenuButton<String>(
-            tooltip: tr('排序'),
-            icon: const Icon(Icons.sort),
-            initialValue: _sort,
-            onSelected: (v) {
-              setState(() => _sort = v);
-              _reload();
-            },
-            itemBuilder: (_) => [for (final e in _sorts.entries) PopupMenuItem(value: e.key, child: Text(e.value))],
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _openUpload,
+        icon: const Icon(Icons.add_a_photo_outlined),
+        label: Text(tr('添加衣物')),
+      ),
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
+          onRefresh: _reload,
+          child: CustomScrollView(
+            controller: _scroll,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(child: _header()),
+              ..._buildBody(cols),
+            ],
           ),
-          Badge(
-            isLabelVisible: _activeFilters > 0,
-            label: Text('$_activeFilters'),
-            child: IconButton(icon: const Icon(Icons.tune), tooltip: tr('筛选'), onPressed: _openFilters),
-          ),
-          const SizedBox(width: 8),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(108),
-          child: Column(children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        ),
+      ),
+    );
+  }
+
+  Widget _header() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        DreamHeader(
+          kicker: 'DREAMY CLOSET',
+          title: tr('我的衣橱'),
+          subtitle: _total > 0 ? tr('{n} 件 · 轻盈如蝶', {'n': _total}) : tr('轻盈如蝶'),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+          child: Row(children: [
+            Expanded(
               child: SearchBar(
                 controller: _search,
                 hintText: tr('搜索名称、品牌或备注'),
                 leading: const Icon(Icons.search),
-                elevation: const WidgetStatePropertyAll(0),
+                constraints: const BoxConstraints(minHeight: 48),
                 onChanged: _onSearch,
                 trailing: [
                   if (_search.text.isNotEmpty)
@@ -183,76 +192,105 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                 ],
               ),
             ),
-            SizedBox(
-              height: 44,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                children: [
-                  _chip(tr('全部'), _category == null, () => _category = null),
-                  for (final e in categories.entries) _chip(e.value, _category == e.key, () => _category = _category == e.key ? null : e.key),
-                ],
+            const SizedBox(width: 8),
+            PopupMenuButton<String>(
+              tooltip: tr('排序'),
+              initialValue: _sort,
+              onSelected: (v) {
+                setState(() => _sort = v);
+                _reload();
+              },
+              itemBuilder: (_) => [for (final e in _sorts.entries) PopupMenuItem(value: e.key, child: Text(e.value))],
+              child: const _RoundIcon(Icons.sort),
+            ),
+            const SizedBox(width: 6),
+            Badge(
+              isLabelVisible: _activeFilters > 0,
+              label: Text('$_activeFilters'),
+              child: Tooltip(
+                message: tr('筛选'),
+                child: InkWell(customBorder: const CircleBorder(), onTap: _openFilters, child: const _RoundIcon(Icons.tune)),
               ),
             ),
           ]),
         ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _openUpload,
-        icon: const Icon(Icons.add_a_photo_outlined),
-        label: Text(tr('添加衣物')),
-      ),
-      body: RefreshIndicator(
-        onRefresh: _reload,
-        child: _buildBody(cols),
-      ),
-    );
+        SizedBox(
+          height: 60,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+            children: [
+              _chip(tr('全部'), _category == null, () => _category = null),
+              for (final e in categories.entries) _chip(e.value, _category == e.key, () => _category = _category == e.key ? null : e.key),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+          child: DreamBanner(
+            icon: Icons.center_focus_strong_outlined,
+            title: tr('AI 拆分穿搭照'),
+            subtitle: tr('让每件衣服飞进衣橱'),
+            onTap: _openParse,
+          ),
+        ),
+      ]);
+
+  Future<void> _openParse() async {
+    final changed = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const ParseScreen()));
+    if (changed == true && mounted) context.read<AppState>().wardrobeChanged();
   }
 
   Widget _chip(String label, bool selected, VoidCallback onTap) => Padding(
-        padding: const EdgeInsets.only(right: 6),
-        child: ChoiceChip(
-          label: Text(label),
+        padding: const EdgeInsets.only(right: 8),
+        child: DreamPill(
+          label: label,
           selected: selected,
-          onSelected: (_) {
+          onTap: () {
             setState(onTap);
             _reload();
           },
         ),
       );
 
-  Widget _buildBody(int cols) {
-    if (_error != null && _items.isEmpty) return ErrorRetry(message: _error!, onRetry: _reload);
+  List<Widget> _buildBody(int cols) {
+    if (_error != null && _items.isEmpty) {
+      return [SliverFillRemaining(hasScrollBody: false, child: ErrorRetry(message: _error!, onRetry: _reload))];
+    }
     if (!_loading && _items.isEmpty) {
       final filtered = _activeFilters > 0 || _search.text.isNotEmpty;
-      return ListView(children: [
-        const SizedBox(height: 80),
-        EmptyHint(
-          icon: filtered ? Icons.filter_alt_off : Icons.checkroom,
-          text: filtered ? tr('没有符合条件的衣物') : tr('衣橱还是空的\n拍一张衣物照片开始吧'),
-          action: filtered
-              ? TextButton(onPressed: _clearFilters, child: Text(tr('清除筛选')))
-              : FilledButton.icon(onPressed: _openUpload, icon: const Icon(Icons.add_a_photo), label: Text(tr('添加衣物'))),
+      return [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: EmptyHint(
+            icon: filtered ? Icons.filter_alt_off : Icons.checkroom,
+            text: filtered ? tr('没有符合条件的衣物') : tr('衣橱还是空的\n拍一张衣物照片开始吧'),
+            action: filtered
+                ? TextButton(onPressed: _clearFilters, child: Text(tr('清除筛选')))
+                : FilledButton.icon(onPressed: _openUpload, icon: const Icon(Icons.add_a_photo), label: Text(tr('添加衣物'))),
+          ),
         ),
-      ]);
+      ];
     }
-    return GridView.builder(
-      controller: _scroll,
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: cols,
-        childAspectRatio: 0.78,
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        sliver: SliverGrid.builder(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: cols,
+            childAspectRatio: 0.76,
+            mainAxisSpacing: 14,
+            crossAxisSpacing: 14,
+          ),
+          itemCount: _items.length + (_loading ? 1 : 0),
+          itemBuilder: (context, i) {
+            if (i >= _items.length) return const Center(child: CircularProgressIndicator());
+            final c = _items[i];
+            return ClothesCard(item: c, onTap: () => _openDetail(c));
+          },
+        ),
       ),
-      itemCount: _items.length + (_loading ? 1 : 0),
-      itemBuilder: (context, i) {
-        if (i >= _items.length) return const Center(child: CircularProgressIndicator());
-        final c = _items[i];
-        return ClothesCard(item: c, onTap: () => _openDetail(c));
-      },
-    );
+    ];
   }
 
   void _clearFilters() {
@@ -334,4 +372,17 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     );
     _reload();
   }
+}
+
+class _RoundIcon extends StatelessWidget {
+  const _RoundIcon(this.icon);
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 48,
+        height: 48,
+        decoration: const BoxDecoration(color: Dream.card, shape: BoxShape.circle, border: Border.fromBorderSide(Dream.border)),
+        child: Icon(icon, color: Dream.ink),
+      );
 }

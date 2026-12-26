@@ -9,6 +9,7 @@ import '../widgets/auth_image.dart';
 import '../widgets/common.dart';
 import 'clothes_detail_screen.dart';
 import '../l10n/l10n.dart';
+import '../theme.dart';
 
 /// 使用记录与统计（FR-12）+ 闲置提醒（FR-13）。
 class StatsScreen extends StatefulWidget {
@@ -206,7 +207,7 @@ class _StatsScreenState extends State<StatsScreen> {
                   child: AspectRatio(
                     aspectRatio: 1,
                     child: AuthImage(Clothes.fromJson(e['item'] as Map<String, dynamic>).displayImage,
-                        fit: BoxFit.cover, background: const Color(0xFFF6F5F2)),
+                        fit: BoxFit.cover, background: Dream.tile),
                   ),
                 ),
               ),

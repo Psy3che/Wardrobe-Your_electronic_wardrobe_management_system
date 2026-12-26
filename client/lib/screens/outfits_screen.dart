@@ -10,6 +10,7 @@ import '../widgets/clothes_card.dart';
 import '../widgets/common.dart';
 import 'clothes_detail_screen.dart';
 import '../l10n/l10n.dart';
+import '../theme.dart';
 
 /// 穿搭组合与推荐（FR-10 / FR-11）。
 class OutfitsScreen extends StatelessWidget {
@@ -106,9 +107,9 @@ class _OutfitCard extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Expanded(child: Text(outfit.name, style: Theme.of(context).textTheme.titleMedium)),
-            if (outfit.source == 'recommended') Chip(label: Text(tr('推荐')), visualDensity: VisualDensity.compact, backgroundColor: cs.tertiaryContainer),
-            if (outfit.season != null) ...[const SizedBox(width: 4), Chip(label: Text(seasonName(outfit.season)), visualDensity: VisualDensity.compact)],
+            Expanded(child: Text(outfit.name, style: Dream.display(17))),
+            if (outfit.source == 'recommended') DreamTag(tr('推荐'), color: Dream.blush),
+            if (outfit.season != null) ...[const SizedBox(width: 6), DreamTag(seasonName(outfit.season))],
           ]),
           if (outfit.description != null && outfit.description!.isNotEmpty)
             Padding(padding: const EdgeInsets.only(top: 4), child: Text(outfit.description!, style: TextStyle(color: cs.outline))),
@@ -163,7 +164,7 @@ class _ItemStrip extends StatelessWidget {
                   Expanded(
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(10),
-                      child: AuthImage(c.displayImage, fit: BoxFit.cover, background: const Color(0xFFF6F5F2)),
+                      child: AuthImage(c.displayImage, fit: BoxFit.cover, background: Dream.tile),
                     ),
                   ),
                   const SizedBox(height: 2),

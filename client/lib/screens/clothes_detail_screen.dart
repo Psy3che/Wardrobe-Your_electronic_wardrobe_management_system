@@ -11,6 +11,7 @@ import '../widgets/job_progress.dart';
 import 'box_select_screen.dart';
 import 'outfits_screen.dart';
 import '../l10n/l10n.dart';
+import '../theme.dart';
 
 /// 衣物详情与维护（FR-09）+ 标签人工校正（FR-07）。
 class ClothesDetailScreen extends StatefulWidget {
@@ -107,7 +108,7 @@ class _ClothesDetailScreenState extends State<ClothesDetailScreen> {
     if (!kinds.containsKey(view)) view = kinds.keys.isEmpty ? 'none' : kinds.keys.first;
     Widget img(String kind) => ClipRRect(
           borderRadius: BorderRadius.circular(12),
-          child: AuthImage(c.images[kind], background: const Color(0xFFF6F5F2)),
+          child: AuthImage(c.images[kind], background: Dream.tile),
         );
     Widget labeled(String kind, String label) => Column(children: [
           Expanded(child: img(kind)),

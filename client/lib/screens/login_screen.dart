@@ -6,6 +6,7 @@ import '../api/api_client.dart';
 import '../config.dart';
 import '../state/app_state.dart';
 import '../l10n/l10n.dart';
+import '../theme.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -68,16 +69,29 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Form(
               key: _form,
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Icon(Icons.checkroom, size: 64, color: cs.primary),
+                const Center(
+                  child: SizedBox(
+                    width: 120,
+                    height: 96,
+                    child: Stack(children: [
+                      Positioned(left: 24, top: 0, child: Butterfly(size: 84)),
+                      Positioned(left: 0, bottom: 6, child: Sparkle(size: 18)),
+                      Positioned(right: 0, top: 10, child: Sparkle(size: 14, color: Dream.blush)),
+                    ]),
+                  ),
+                ),
                 const SizedBox(height: 8),
-                Text(tr('数字衣橱'), textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium),
+                const Text('* DREAMY CLOSET *', textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 11, letterSpacing: 2.4, fontWeight: FontWeight.w700, color: Dream.muted)),
+                const SizedBox(height: 6),
+                Text(tr('数字衣橱'), textAlign: TextAlign.center, style: Dream.display(32)),
                 Text(tr('拍照整理衣物 · 智能标注 · 搭配推荐'), textAlign: TextAlign.center, style: TextStyle(color: cs.outline)),
                 const SizedBox(height: 32),
                 TextFormField(
                   controller: _email,
                   keyboardType: TextInputType.emailAddress,
                   autofillHints: const [AutofillHints.email],
-                  decoration: InputDecoration(labelText: tr('邮箱'), prefixIcon: Icon(Icons.mail_outline), border: OutlineInputBorder()),
+                  decoration: InputDecoration(labelText: tr('邮箱'), prefixIcon: Icon(Icons.mail_outline)),
                   validator: (v) => (v == null || !v.contains('@')) ? tr('请输入有效邮箱') : null,
                 ),
                 const SizedBox(height: 12),
@@ -89,7 +103,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   decoration: InputDecoration(
                     labelText: tr('密码'),
                     prefixIcon: const Icon(Icons.lock_outline),
-                    border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
                       icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
                       onPressed: () => setState(() => _obscure = !_obscure),
