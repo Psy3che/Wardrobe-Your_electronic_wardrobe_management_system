@@ -306,6 +306,34 @@ class _ParseScreenState extends State<ParseScreen> with SingleTickerProviderStat
                 Expanded(child: Text(n, style: TextStyle(fontSize: 13, color: cs.outline))),
               ]),
             ),
+          if (r.imagegen != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(Icons.auto_awesome, size: 16, color: cs.primary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    r.generating
+                        ? tr('正在用 {s} 生成商品图，每件约需几十秒', {'s': r.imagegen!})
+                        : tr('商品图由 {s} 生成', {'s': r.imagegen!}),
+                    style: TextStyle(fontSize: 13, color: cs.primary),
+                  ),
+                ),
+              ]),
+            ),
+          for (final f in r.items.where((e) => e.genStatus == 'failed'))
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(Icons.error_outline, size: 16, color: cs.error),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(tr('「{name}」商品图生成失败，已改用照片抠图：{e}', {'name': _label(f), 'e': f.genError ?? ''}),
+                      style: TextStyle(fontSize: 13, color: cs.error)),
+                ),
+              ]),
+            ),
           const SizedBox(height: 16),
           GridView.count(
             crossAxisCount: cross,
