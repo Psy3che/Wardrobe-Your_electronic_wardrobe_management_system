@@ -9,6 +9,8 @@ import 'models.dart';
 import '../l10n/l10n.dart';
 
 /// 接口错误：携带面向用户的说明（NFR-05：失败说明原因）。
+typedef PickedFile = ({String name, Uint8List bytes});
+
 class ApiException implements Exception {
   ApiException(this.message, {this.statusCode, this.isNetwork = false});
   final String message;
@@ -45,10 +47,11 @@ class ApiClient {
         if (tokens != null) 'Authorization': 'Bearer ${tokens!.access}',
       };
 
-  Future<http.Response> _send(Future<http.Response> Function() fn, {bool retry = true}) async {
+  Future<http.Response> _send(Future<http.Response> Function() fn,
+      {bool retry = true, Duration timeout = const Duration(seconds: 60)}) async {
     http.Response r;
     try {
-      r = await fn().timeout(const Duration(seconds: 60));
+      r = await fn().timeout(timeout);
     } on TimeoutException {
       throw ApiException(tr('网络超时，请检查网络后重试'), isNetwork: true);
     } catch (e) {
@@ -56,7 +59,7 @@ class ApiClient {
       throw ApiException(tr('无法连接服务器，请检查网络后重试'), isNetwork: true);
     }
     if (r.statusCode == 401 && retry && tokens != null) {
-      if (await _refresh()) return _send(fn, retry: false);
+      if (await _refresh()) return _send(fn, retry: false, timeout: timeout);
       tokens = null;
       onTokensChanged?.call(null);
     }
@@ -137,7 +140,7 @@ class ApiClient {
   }
 
   // ------------------------------------------------------------ 衣物
-  Future<UploadResult> upload(List<({String name, Uint8List bytes})> files,
+  Future<UploadResult> upload(List<PickedFile> files,
       {String? category, List<int>? box}) async {
     final r = await _send(() async {
       final req = http.MultipartRequest('POST', uri('/clothes/upload'))..headers.addAll(_auth);
@@ -150,6 +153,22 @@ class ApiClient {
     });
     return UploadResult.fromJson(_json(r) as Map<String, dynamic>);
   }
+
+  /// 拆分穿搭照（mode = outfit）或平铺图（mode = flat）。AI 识别加抠图可能需要几十秒。
+  Future<ParseResult> parsePhoto(PickedFile file, {String mode = 'outfit'}) async {
+    final r = await _send(() async {
+      final req = http.MultipartRequest('POST', uri('/parse'))..headers.addAll(_auth);
+      req.files.add(http.MultipartFile.fromBytes('file', file.bytes, filename: file.name));
+      req.fields['mode'] = mode;
+      return http.Response.fromStream(await _http.send(req));
+    }, timeout: const Duration(seconds: 180));
+    return ParseResult.fromJson(_json(r) as Map<String, dynamic>);
+  }
+
+  Future<UploadResult> confirmParse(String parseId, List<int> indices) async =>
+      UploadResult.fromJson(await post('/parse/$parseId/confirm', {'indices': indices}) as Map<String, dynamic>);
+
+  Future<void> discardParse(String parseId) => delete('/parse/$parseId');
 
   Future<ClothesPage> listClothes(Map<String, dynamic> query) async =>
       ClothesPage.fromJson(await get('/clothes', query) as Map<String, dynamic>);

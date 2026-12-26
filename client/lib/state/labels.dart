@@ -80,6 +80,8 @@ String segmentationLabel(String? m) {
     'rembg' => tr('U²-Net 显著性分割'),
     'grabcut' => tr('传统方法（颜色+边缘+GrabCut）'),
     'none' => tr('自动分割不可用'),
+    'outfit' => tr('从穿搭照拆分（服装解析）'),
+    'flatlay' => tr('从平铺图拆分'),
     _ => base,
   };
   return '$name$manual';

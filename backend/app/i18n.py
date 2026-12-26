@@ -161,6 +161,16 @@ EN: Dict[str, str] = {
     "包含 {n} 件尚未穿过的单品：{names}": "Includes {n} item(s) you haven't worn yet: {names}",
     "优先选择了近期较少穿着的单品，衣物使用更均衡": "Favors items you've worn less recently, for more balanced use",
     "{season}季加一件外套，兼顾保暖": "Adds outerwear to stay warm in {season}",
+    # 穿搭照拆分
+    "拆分结果不存在或已过期": "This result no longer exists or has expired",
+    "拆分失败，请换一张照片重试": "Couldn't split this photo. Please try another one.",
+    "选择的单品不存在": "A selected item doesn't exist",
+    "服装解析模型不可用，衣服的边缘可能不够准确": "The clothing parsing model is unavailable, so garment edges may be less accurate",
+    "未配置 AI 识别，只能拆出上装、下装和连衣裙；鞋、包和配饰需要 AI 识别":
+        "AI recognition isn't configured, so only tops, bottoms and dresses can be split out; shoes, bags and accessories need AI recognition",
+    "没有在照片里找到可拆分的单品": "No items were found in this photo",
+    "未配置 AI 识别": "AI recognition isn't configured",
+    "模型返回的 JSON 不符合要求：{e}": "The model's JSON didn't match the expected format: {e}",
 }
 
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")

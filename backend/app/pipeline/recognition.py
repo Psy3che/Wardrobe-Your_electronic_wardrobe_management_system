@@ -249,10 +249,16 @@ def _palette_hex(key: str) -> str:
     return f"#{r:02x}{g:02x}{b:02x}"
 
 
-def recognize(bgr: np.ndarray, mask: np.ndarray, known: Optional[Dict[str, str]] = None) -> Recognition:
-    """known: 用户已确认的字段（如上传时指定的类别），直接采用且置信度为 1。"""
+def recognize(bgr: np.ndarray, mask: np.ndarray, known: Optional[Dict[str, str]] = None,
+              hint: Optional[Dict] = None) -> Recognition:
+    """known: 用户已确认的字段（如上传时指定的类别），直接采用且置信度为 1。
+
+    hint: 穿搭照拆分时得到的先验（类别、描述及类别置信度）。AI 识别可用时以 AI 对单品抠图的判断为准，
+    不可用时用它代替本地形状启发式。
+    """
     s = get_settings()
     known = known or {}
+    hint = hint or {}
     details: Dict = {}
     versions: Dict[str, str] = {"color": COLOR_VERSION, "season": SEASON_VERSION}
 
@@ -282,6 +288,9 @@ def recognize(bgr: np.ndarray, mask: np.ndarray, known: Optional[Dict[str, str]]
         if "category" in known:
             category, cat_conf = known["category"], 1.0
             versions["category"] = "user"
+        elif hint.get("category") in CATEGORIES:
+            category, cat_conf = hint["category"], float(hint.get("category_confidence", 0.5))
+            versions["category"] = hint.get("source", "outfit-parse")
         else:
             if resnet_available():
                 try:
@@ -311,6 +320,6 @@ def recognize(bgr: np.ndarray, mask: np.ndarray, known: Optional[Dict[str, str]]
 
     conf = {"category": float(cat_conf), "color": float(c_conf), "season": float(s_conf)}
     pending = [k for k, v in conf.items() if v < s.confidence_threshold]
-    name_hint = llm["description"] if llm else ""
-    name_hint_en = (llm.get("description_en") or "") if llm else ""
+    name_hint = llm["description"] if llm else (hint.get("description") or "")
+    name_hint_en = (llm.get("description_en") or "") if llm else (hint.get("description_en") or "")
     return Recognition(category, color, hex_, season, conf, pending, versions, details, name_hint, name_hint_en)

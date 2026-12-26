@@ -50,8 +50,18 @@ def create_item_from_bytes(
 ) -> tuple[Clothes, ProcessingJob]:
     """校验 -> 保存原图 -> 创建衣物记录与处理任务（不执行算法）。"""
     norm = validate_and_normalize(data)
-    stem = storage.new_stem()
-    original = storage.save_image(user.id, stem, "original", norm.image)
+    return create_item_from_image(db, user, norm.image, norm.original_format, norm.original_size,
+                                  category=category, box=box, extra=extra)
+
+
+def create_item_from_image(
+    db: Session, user: User, image, original_format: str, original_size, *, category: Optional[str] = None,
+    box: Optional[List[int]] = None, extra: Optional[dict] = None, params: Optional[dict] = None,
+    stem: Optional[str] = None,
+) -> tuple[Clothes, ProcessingJob]:
+    """已校验过的图片 -> 保存原图 -> 创建衣物记录与处理任务。params 为附加的处理参数。"""
+    stem = stem or storage.new_stem()
+    original = storage.save_image(user.id, stem, "original", image)
     item = Clothes(user_id=user.id, original_image=original, processing_status="queued", name="")
     confirmed = []
     if category:
@@ -64,7 +74,7 @@ def create_item_from_bytes(
     item.user_confirmed = confirmed
     db.add(item)
     db.flush()
-    params = {"original_format": norm.original_format, "original_size": list(norm.original_size)}
+    params = {**(params or {}), "original_format": original_format, "original_size": list(original_size)}
     params["lang"] = current_lang.get()  # 自动生成的名称使用上传时的界面语言
     if box:
         params["box"] = box

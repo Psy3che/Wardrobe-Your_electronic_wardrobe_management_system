@@ -15,6 +15,7 @@ from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional
 
+import cv2
 import numpy as np
 from PIL import Image
 
@@ -213,7 +214,19 @@ class _Context:
     def stage_segmentation(self) -> Dict:
         box = self.params.get("box")
         point = self.params.get("point")
-        res = segmentation.segment(self.bgr, tuple(box) if box else None, tuple(point) if point else None)
+        preset = self.params.get("preset_mask")
+        res = None
+        if preset and not box and not point:
+            # 穿搭照拆分时已经得到这件单品的蒙版，直接沿用；读不到时照常自动分割
+            img = storage.load_image(preset)
+            if img is not None:
+                m = np.asarray(img.convert("L"))
+                if m.shape != self.bgr.shape[:2]:
+                    m = cv2.resize(m, (self.bgr.shape[1], self.bgr.shape[0]), interpolation=cv2.INTER_LINEAR)
+                res = segmentation.SegmentationResult(mask=m, method=self.params.get("preset_method", "outfit-parse"))
+            storage.delete_file(preset)
+        if res is None:
+            res = segmentation.segment(self.bgr, tuple(box) if box else None, tuple(point) if point else None)
         self.mask = res.mask
         self.notices.extend(res.notes)
         self.item.segmentation_method = res.method
@@ -279,7 +292,7 @@ class _Context:
         src_bgr, src_mask = self.bgr, self.mask
         if self.enh is not None and self.enh.mode != "none":
             src_bgr, src_mask = self.enh.bgr, self.enh.alpha  # 表6：优先使用增强图
-        r = recognition.recognize(src_bgr, src_mask, known)
+        r = recognition.recognize(src_bgr, src_mask, known, self.params.get("hint"))
         self.item.category, self.item.color, self.item.season = r.category, r.color, r.season
         self.item.color_hex = r.color_hex
         self.item.recognition_confidence = {k: round(v, 3) for k, v in r.confidence.items()}

@@ -8,6 +8,7 @@ import '../state/labels.dart';
 import '../widgets/common.dart';
 import '../widgets/job_progress.dart';
 import 'clothes_detail_screen.dart';
+import 'parse_screen.dart';
 import '../l10n/l10n.dart';
 
 /// 衣物拍照与上传（FR-02）：相机或相册，单张或批量；上传前校验格式与大小。
@@ -22,7 +23,7 @@ class _UploadScreenState extends State<UploadScreen> {
   final List<PickedImage> _picked = [];
   String? _category;
   bool _uploading = false;
-  List<({String name, int clothesId, int jobId})>? _accepted;
+  List<AcceptedUpload>? _accepted;
   List<String> _rejected = [];
 
   Future<void> _pick(bool camera) async {
@@ -95,6 +96,20 @@ class _UploadScreenState extends State<UploadScreen> {
               child: _bigButton(Icons.photo_library_outlined, tr('从相册选择\n（可多选）'), () => _pick(false)),
             ),
           ]),
+          const SizedBox(height: 12),
+          Card(
+            elevation: 0,
+            color: cs.primaryContainer.withValues(alpha: 0.55),
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              leading: Icon(Icons.auto_awesome, color: cs.primary, size: 32),
+              title: Text(tr('从穿搭照或平铺图拆分'), style: const TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: Text(tr('一张照片里有好几件？自动拆成单品，勾选后批量入库')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _uploading ? null : _openParse,
+            ),
+          ),
           const SizedBox(height: 12),
           Card(
             color: cs.secondaryContainer.withValues(alpha: 0.5),
@@ -197,7 +212,39 @@ class _UploadScreenState extends State<UploadScreen> {
     ]);
   }
 
-  Widget _progressView(List<({String name, int clothesId, int jobId})> accepted) {
+  Widget _progressView(List<AcceptedUpload> accepted) => UploadProgressList(
+        accepted: accepted,
+        rejected: _rejected,
+        onMore: () => setState(() {
+          _accepted = null;
+          _picked.clear();
+          _rejected = [];
+        }),
+      );
+
+  Future<void> _openParse() async {
+    final res = await Navigator.push<List<AcceptedUpload>>(
+        context, MaterialPageRoute(builder: (_) => const ParseScreen()));
+    if (res != null && res.isNotEmpty && mounted) {
+      setState(() {
+        _accepted = res;
+        _rejected = [];
+      });
+    }
+  }
+}
+
+typedef AcceptedUpload = ({String name, int clothesId, int jobId});
+
+/// 已提交的图片逐件显示处理进度（单张上传和穿搭照拆分共用）。
+class UploadProgressList extends StatelessWidget {
+  const UploadProgressList({super.key, required this.accepted, this.rejected = const [], required this.onMore});
+  final List<AcceptedUpload> accepted;
+  final List<String> rejected;
+  final VoidCallback onMore;
+
+  @override
+  Widget build(BuildContext context) {
     return ListView(padding: const EdgeInsets.all(16), children: [
       Text(tr('已提交 {n} 张，按顺序排队处理。可以离开此页面，处理会在后台继续。', {'n': accepted.length}),
           style: TextStyle(color: Theme.of(context).colorScheme.outline)),
@@ -222,20 +269,13 @@ class _UploadScreenState extends State<UploadScreen> {
             ],
           ),
         ),
-      for (final r in _rejected)
+      for (final r in rejected)
         Card(
           color: Theme.of(context).colorScheme.errorContainer,
           child: ListTile(leading: const Icon(Icons.error_outline), title: Text(r)),
         ),
       const SizedBox(height: 12),
-      FilledButton.tonal(
-        onPressed: () => setState(() {
-          _accepted = null;
-          _picked.clear();
-          _rejected = [];
-        }),
-        child: Text(tr('继续添加')),
-      ),
+      FilledButton.tonal(onPressed: onMore, child: Text(tr('继续添加'))),
     ]);
   }
 }

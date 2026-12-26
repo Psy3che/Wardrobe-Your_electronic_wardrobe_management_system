@@ -98,6 +98,34 @@ class Recommendation {
   final String season;
 }
 
+/// 拆分照片得到的一件单品（尚未入库）。
+class ParsedPiece {
+  ParsedPiece.fromJson(Map<String, dynamic> j)
+      : index = j['index'] as int,
+        category = j['category'] as String?,
+        color = j['color'] as String?,
+        description = (j['description'] as String?) ?? '';
+  final int index;
+  final String? category, color;
+  final String description;
+}
+
+class ParseResult {
+  ParseResult.fromJson(Map<String, dynamic> j)
+      : parseId = j['parse_id'] as String,
+        mode = j['mode'] as String,
+        detector = j['detector'] as String,
+        items = (j['items'] as List).map((e) => ParsedPiece.fromJson(e as Map<String, dynamic>)).toList(),
+        notes = [for (final n in j['notes'] as List) n as String];
+  final String parseId, mode, detector;
+  final List<ParsedPiece> items;
+  final List<String> notes;
+
+  bool get usedAi => detector != 'local';
+  String previewPath(int index) => '/parse/$parseId/preview/$index';
+  String get sourcePath => '/parse/$parseId/source';
+}
+
 class UploadResult {
   UploadResult.fromJson(Map<String, dynamic> j)
       : accepted = (j['accepted'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList(),

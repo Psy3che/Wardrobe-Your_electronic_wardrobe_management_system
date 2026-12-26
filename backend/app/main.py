@@ -17,7 +17,7 @@ from .database import init_db
 from .i18n import LocalizeMiddleware
 from .pipeline import llm_recognition, segmentation
 from .pipeline.runner import runner
-from .routers import account, auth, clothes, demo, jobs, meta, outfits, stats, usage
+from .routers import account, auth, clothes, demo, jobs, meta, outfits, parse, stats, usage
 
 settings = get_settings()
 logging.basicConfig(
@@ -70,5 +70,5 @@ async def access_log(request: Request, call_next):
 
 
 for r in (meta.router, auth.router, clothes.router, jobs.router, outfits.router,
-          usage.router, stats.router, account.router, demo.router):
+          usage.router, stats.router, account.router, demo.router, parse.router):
     app.include_router(r)
