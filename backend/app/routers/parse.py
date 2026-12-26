@@ -142,12 +142,13 @@ def _write_status(d: Path, i: int, st: dict) -> None:
     tmp.replace(_status_path(d, i))
 
 
-def _gen_job(d: Path, it: dict) -> None:
+def _gen_job(d: Path, it: dict, others: List[str]) -> None:
     i = it["index"]
     try:
         src = Image.open(d / "source.jpg").convert("RGB")
-        crop = src.crop(_gen_box(it["box"], src.size))
-        img, tag = imagegen.generate(crop, it.get("description") or "", it.get("category"))
+        # 参考局部只比单品稍大一点：太大会把相邻单品带进来，模型容易把两者混在一起
+        crop = src.crop(_gen_box(it["box"], src.size, pad=0.08))
+        img, tag = imagegen.generate(crop, it.get("description") or "", it.get("category"), others)
         if not d.exists():
             return
         img.save(d / f"{i}_gen.jpg", quality=93)
@@ -170,8 +171,9 @@ def _start_generation(d: Path, meta: dict) -> None:
     for it in meta["items"]:
         if not (it.get("description") or it.get("category")):
             continue  # 不知道是什么的单品无法描述给生成模型
+        others = [o.get("description") or "" for o in meta["items"] if o["index"] != it["index"]]
         _write_status(d, it["index"], {"status": "pending"})
-        _pool().submit(_gen_job, d, it)
+        _pool().submit(_gen_job, d, it, others)
 
 
 def _out(parse_id: str, d: Path, meta: dict) -> "ParseOut":

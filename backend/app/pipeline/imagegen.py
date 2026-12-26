@@ -18,7 +18,7 @@ import base64
 import io
 import logging
 import time
-from typing import Optional, Tuple
+from typing import Optional, Sequence, Tuple
 
 import httpx
 from PIL import Image
@@ -70,7 +70,7 @@ def status() -> str:
 
 _EXTRA = {
     "shoes": "一双鞋并排摆放，鞋头朝前，略带侧面角度。",
-    "accessory": "如果是耳环、袜子等成对的单品，成对摆放。",
+    "accessory": "如果是耳环、袜子等成对的单品，成对摆放；袜子只画袜子本身，不要画鞋。",
     "bag": "包身正面朝前，背带或提手自然摆放。",
     "dress": "完整展示从领口到裙摆的整条裙子。",
     "pants": "完整展示从腰头到裤脚的整条裤子，两条裤腿平行摆放。",
@@ -78,17 +78,42 @@ _EXTRA = {
 }
 
 
-def build_prompt(description: str, category: Optional[str]) -> str:
+def build_prompt(description: str, category: Optional[str], others: Sequence[str] = ()) -> str:
+    """others：同一张照片里的其他单品。明确告诉模型不要画进来，也不要借用它们的图案——
+    参考局部里常带着相邻的单品（袜子旁边的鞋、上衣下面的裙子），不说清楚时模型容易把两者混在一起。"""
     cat = CATEGORIES.get(category or "", "单品")
     what = description or cat
+    others = [o for o in others if o and o != what][:8]
+    avoid = (
+        f"照片里还有{'、'.join(f'「{o}」' for o in others)}，这些都不要画出来，也不要把它们的颜色或图案用到这件{cat}上。"
+        if others else ""
+    )
     return (
         f"把这张照片里的「{what}」单独提取出来，生成一张电商商品图。"
-        f"只保留这一件{cat}，去掉人物、皮肤、头发和其他衣物、配饰。"
+        f"画面里只能有这一件{cat}，去掉人物、皮肤、头发和其他所有衣物、鞋包、配饰。"
+        + avoid
+        + "严格按照片还原：颜色、图案、面料质感、版型、长短、领口和细节都与照片一致，不要改款，不要添加照片里没有的装饰。"
         "正面平铺或自然展开，完整展示整件单品，被遮挡的部分按同一款式合理补全。"
-        "严格保持原有的颜色、图案、面料质感、版型和细节，不要改款，不要添加新的装饰。"
         + _EXTRA.get(category or "", "")
-        + "纯白色背景，柔和均匀的影棚光，单品居中，四周留白，不要阴影以外的任何东西，不要文字和水印。"
+        + "纯白色背景，柔和均匀的影棚光，单品居中并占画面约八成，不要文字和水印。"
     )
+
+
+def fit_square(img: Image.Image, margin: float = 0.08, size: int = 1024) -> Image.Image:
+    """裁掉生成图四周多余的白边，把单品居中放进正方形白底，避免单品在格子里显得很小。"""
+    import numpy as np
+
+    rgb = np.asarray(img.convert("RGB")).astype(np.int16)
+    fg = (255 - rgb.min(axis=2)) > 24  # 明显不是白色的像素
+    ys, xs = np.nonzero(fg)
+    if len(xs) < 50:
+        return img.convert("RGB")
+    x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+    crop = img.convert("RGB").crop((int(x0), int(y0), int(x1), int(y1)))
+    side = int(max(crop.size) / (1 - 2 * margin))
+    canvas = Image.new("RGB", (side, side), "white")
+    canvas.paste(crop, ((side - crop.width) // 2, (side - crop.height) // 2))
+    return canvas.resize((size, size), Image.LANCZOS) if side != size else canvas
 
 
 def _encode(img: Image.Image) -> str:
@@ -217,13 +242,14 @@ def _generate_modelscope(client: httpx.Client, image_uri: str, prompt: str) -> I
         time.sleep(3)
 
 
-def generate(photo_crop: Image.Image, description: str, category: Optional[str]) -> Tuple[Image.Image, str]:
+def generate(photo_crop: Image.Image, description: str, category: Optional[str],
+             others: Sequence[str] = ()) -> Tuple[Image.Image, str]:
     """返回 (白底商品图, 生成方式标识)。失败抛 ImageGenError。"""
     b = backend()
     if b is None:
         raise ImageGenError("未配置商品图生成服务")
     s = get_settings()
-    prompt = build_prompt(description, category)
+    prompt = build_prompt(description, category, others)
     uri = _encode(photo_crop)
     try:
         with httpx.Client(timeout=s.imagegen_timeout_seconds) as client:
@@ -234,4 +260,4 @@ def generate(photo_crop: Image.Image, description: str, category: Optional[str])
     except httpx.HTTPError as e:
         log.warning("商品图生成服务连接失败：%r", e)
         raise ImageGenError(f"无法连接商品图生成服务（{type(e).__name__}）") from e
-    return img, f"ai:{b}:{_model()}"
+    return fit_square(img), f"ai:{b}:{_model()}"

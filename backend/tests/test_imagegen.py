@@ -133,6 +133,19 @@ def test_modelscope_async_task(settings, monkeypatch, fake_http):
         imagegen.generate(Image.new("RGB", (600, 600)), "x", "top")
 
 
+def test_prompt_excludes_other_items_and_fit_square():
+    p = imagegen.build_prompt("白色中筒袜", "accessory", ["黑白格纹乐福鞋", "白色中筒袜", ""])
+    assert "「黑白格纹乐福鞋」" in p and "不要画出来" in p and p.count("白色中筒袜") == 1
+    assert "照片里还有" not in imagegen.build_prompt("T 恤", "top")
+    img = Image.new("RGB", (1000, 1000), "white")
+    img.paste(Image.new("RGB", (100, 200), (20, 20, 20)), (450, 400))
+    out = imagegen.fit_square(img)
+    import numpy as np
+    a = np.asarray(out)
+    ys, xs = np.nonzero(a.min(axis=2) < 128)
+    assert out.size == (1024, 1024) and (ys.max() - ys.min()) > 800  # 单品被放大到占满画面
+
+
 def test_errors_are_reported(settings, monkeypatch, fake_http):
     calls, responses = fake_http
     monkeypatch.setattr(settings, "ark_api_key", "bad")
@@ -170,8 +183,9 @@ def test_parse_generates_product_images_and_keeps_photo(client, user, monkeypatc
     monkeypatch.setattr(outfit.llm, "recognize", no_item_llm)
     seen = []
 
-    def fake_generate(crop, desc, cat):
+    def fake_generate(crop, desc, cat, others=()):
         seen.append((desc, cat, crop.size))
+        assert desc not in others and len(others) == 1
         if cat == "bag":
             raise imagegen.ImageGenError("火山方舟 API 返回错误 400 bad")
         # 白底上的一件"商品"
@@ -215,7 +229,7 @@ def test_confirm_waits_for_pending_generation(client, user, monkeypatch, setting
     ], "fake:model"))
     gate = threading.Event()
 
-    def slow(crop, desc, cat):
+    def slow(crop, desc, cat, others=()):
         gate.wait(10)
         return Image.new("RGB", (512, 512), "white"), "ai:ark:x"
     monkeypatch.setattr(imagegen, "generate", slow)
