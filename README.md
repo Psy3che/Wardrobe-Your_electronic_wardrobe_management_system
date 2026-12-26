@@ -68,7 +68,17 @@ flutter test
 
 增强只做复原、不做生成（规格 5.4）。界面会如实标注每张图是怎么来的（规格 6.4），未增强的图不会标成"已优化"。每次处理所用的方法、版本和参数都记录在 `processing_jobs` 表中，可追溯。
 
-### AI 属性识别（Claude）
+### AI 属性识别（Claude / DeepSeek）
+
+两种服务任选其一，把密钥写进 `backend/.env`：
+
+```
+ANTHROPIC_API_KEY=sk-ant-...   # Claude（https://platform.claude.com）
+DEEPSEEK_API_KEY=sk-...        # DeepSeek（https://platform.deepseek.com）
+```
+
+DeepSeek 默认模型为 `deepseek-flash`（需支持图片输入），可用 `WARDROBE_DEEPSEEK_MODEL`、`WARDROBE_DEEPSEEK_BASE_URL` 修改；同一套代码也能接入其他 OpenAI 兼容的视觉模型。以下以 Claude 为例说明，DeepSeek 流程相同。
+
 
 在 `backend/.env` 中写入 `ANTHROPIC_API_KEY=...`（在 https://platform.claude.com 创建）后，识别环节会把**去背景后的衣物抠图**（白底、长边 768px）发给 Claude，按系统词表返回类别、主色、季节和各自置信度，并生成一句中文描述作为默认名称。
 

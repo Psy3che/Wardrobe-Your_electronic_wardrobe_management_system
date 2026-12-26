@@ -49,11 +49,18 @@ class Settings(BaseSettings):
     diffusion_seed: int = 1234
     recognizer_weights: str = ""  # 可选：ResNet50 微调权重（scripts/train_classifier.py 产出）
     # 属性识别后端：auto = 设置了 ANTHROPIC_API_KEY 就用 Claude，否则用本地算法
-    recognizer: Literal["auto", "claude", "local"] = "auto"
+    # auto：有 ANTHROPIC_API_KEY 用 Claude，否则有 DEEPSEEK_API_KEY 用 DeepSeek，否则本地算法
+    recognizer: Literal["auto", "claude", "deepseek", "local"] = "auto"
     claude_model: str = "claude-opus-5-5"
     claude_effort: Literal["low", "medium", "high"] = "low"
     claude_timeout_seconds: float = 30.0
     # 也可写在 .env 中（pydantic-settings 不会把 .env 导出到进程环境，因此单独读取）
+    # DeepSeek（OpenAI 兼容接口；也可改地址接入其他兼容服务，如通义千问 VL）
+    deepseek_api_key: str = Field(
+        default="", repr=False, validation_alias=AliasChoices("DEEPSEEK_API_KEY", "WARDROBE_DEEPSEEK_API_KEY")
+    )
+    deepseek_base_url: str = "https://api.deepseek.com"
+    deepseek_model: str = "deepseek-flash"  # 需为支持图片输入的模型
     anthropic_api_key: str = Field(
         default="", repr=False, validation_alias=AliasChoices("ANTHROPIC_API_KEY", "WARDROBE_ANTHROPIC_API_KEY")
     )

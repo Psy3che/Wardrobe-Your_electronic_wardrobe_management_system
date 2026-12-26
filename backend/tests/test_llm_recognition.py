@@ -95,3 +95,55 @@ def test_local_mode_never_calls_api(fake, monkeypatch):
     monkeypatch.setattr(get_settings(), "recognizer", "local")
     recognition.recognize(*_sample())
     assert msgs.calls == []
+
+
+# ---------------------------------------------------------------- DeepSeek（OpenAI 兼容）
+class FakeCompletions:
+    def __init__(self, content):
+        self.content, self.calls = content, []
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        msg = SimpleNamespace(content=self.content)
+        return SimpleNamespace(choices=[SimpleNamespace(message=msg)], model=kwargs["model"],
+                               usage=SimpleNamespace(prompt_tokens=800, completion_tokens=60))
+
+
+@pytest.fixture
+def fake_ds(monkeypatch):
+    def install(content):
+        comp = FakeCompletions(content)
+        monkeypatch.setattr(llm_recognition, "_get_openai_client",
+                            lambda: SimpleNamespace(chat=SimpleNamespace(completions=comp)))
+        monkeypatch.setattr(get_settings(), "recognizer", "deepseek")
+        return comp
+    return install
+
+
+def test_deepseek_labels_are_used(fake_ds):
+    comp = fake_ds('```json\n' + _labels(category="pants", color="navy", season="all",
+                                           description="藏青色西装裤").model_dump_json() + '\n```')
+    r = recognition.recognize(*_sample())
+    assert (r.category, r.color, r.season) == ("pants", "navy", "all")
+    assert r.name_hint == "藏青色西装裤"
+    assert r.versions["category"].startswith("deepseek:")
+    call = comp.calls[0]
+    assert call["response_format"] == {"type": "json_object"}
+    part = call["messages"][1]["content"][0]
+    assert part["type"] == "image_url" and part["image_url"]["url"].startswith("data:image/jpeg;base64,")
+
+
+@pytest.mark.parametrize("content", ["不是 json", '{"category": "hat"}'])
+def test_deepseek_bad_output_falls_back(fake_ds, content):
+    fake_ds(content)
+    r = recognition.recognize(*_sample())
+    assert r.versions["category"] == recognition.HEURISTIC_VERSION and "llm_error" in r.details
+
+
+def test_auto_picks_deepseek_key(monkeypatch):
+    s = get_settings()
+    monkeypatch.setattr(s, "recognizer", "auto")
+    monkeypatch.setattr(s, "anthropic_api_key", "")
+    monkeypatch.setattr(s, "deepseek_api_key", "sk-test")
+    assert llm_recognition.backend() == "deepseek"
+    assert llm_recognition.status().startswith("deepseek:")

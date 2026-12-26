@@ -263,11 +263,11 @@ def recognize(bgr: np.ndarray, mask: np.ndarray, known: Optional[Dict[str, str]]
         try:
             llm = llm_recognition.recognize(bgr, mask)
         except Exception as e:  # noqa: BLE001 —— 任何失败都退回本地算法
-            log.warning("Claude 识别失败，退回本地算法：%s", e)
+            log.warning("AI 识别失败，退回本地算法：%s", e)
             details["llm_error"] = str(e)
 
     if llm is not None:
-        tag = f"claude:{llm['model']}"
+        tag = f"{llm.get('backend', 'claude')}:{llm['model']}"
         details["llm"] = {k: llm[k] for k in ("description", "model", "usage")}
         details["llm"]["local_color"] = color
         if llm["color"] != color:

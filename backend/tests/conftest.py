@@ -16,6 +16,7 @@ os.environ["WARDROBE_SECRET_KEY"] = "test-secret-key-that-is-long-enough-for-hs2
 os.environ["WARDROBE_LOG_LEVEL"] = "WARNING"
 os.environ["WARDROBE_RECOGNIZER"] = "local"  # 测试不访问外部 API；AI 识别用替身单独测试
 os.environ.pop("ANTHROPIC_API_KEY", None)
+os.environ.pop("DEEPSEEK_API_KEY", None)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fastapi.testclient import TestClient  # noqa: E402
