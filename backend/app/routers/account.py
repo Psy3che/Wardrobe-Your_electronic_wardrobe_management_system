@@ -43,10 +43,11 @@ def export(user: User = Depends(get_current_user), db: Session = Depends(get_db)
         for c in clothes:
             row = _row(c, ["id", "name", "category", "color", "color_hex", "season", "brand", "note", "favorite",
                            "quality_status", "quality_metrics", "recognition_confidence", "pending_fields",
-                           "segmentation_method", "enhancement_mode", "created_at", "updated_at"])
+                           "segmentation_method", "enhancement_mode", "image_origin", "created_at", "updated_at"])
             row["images"] = {}
             for kind, field in (("original", "original_image"), ("cutout", "cutout_image"),
-                                ("enhanced", "enhanced_image"), ("mask", "mask_path")):
+                                ("enhanced", "enhanced_image"), ("mask", "mask_path"),
+                                ("source", "source_image")):
                 path = getattr(c, field)
                 data = storage.read_bytes(path)
                 if data is not None:

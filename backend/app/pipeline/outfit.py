@@ -141,7 +141,7 @@ class OutfitDetection(BaseModel):
     items: List[DetectedPiece]
 
 
-def _detect_prompt(mode: Mode, w: int, h: int) -> str:
+def _detect_prompt(mode: Mode, w: int, h: int, normalized: bool = False) -> str:
     what = (
         "输入是一张人物穿搭照。请列出人物身上穿戴的每一件单品"
         if mode == "outfit"
@@ -150,9 +150,14 @@ def _detect_prompt(mode: Mode, w: int, h: int) -> str:
     return (
         f"你是数字衣橱应用里的单品拆分模块。{what}，用于把它们分别录入衣橱。\n\n"
         + llm._vocab_text()
-        + f"\n\n图片宽 {w} 像素、高 {h} 像素。规则：\n"
-        "- 每件单品给出类别、主色、简短描述和外接框 box=[x0, y0, x1, y1]（像素坐标，原点在左上角，框要紧贴单品）。\n"
-        "- 一双鞋算一件，框住两只鞋；外套和里面的上衣分别列出。\n"
+        + (
+            "\n\n规则：\n- 每件单品给出类别、主色、简短描述和外接框 box=[x0, y0, x1, y1]："
+            "坐标按图片宽、高归一化到 0–1000 的整数（左上角为 0,0，右下角为 1000,1000），框要紧贴单品。\n"
+            if normalized else
+            f"\n\n图片宽 {w} 像素、高 {h} 像素。规则：\n"
+            "- 每件单品给出类别、主色、简短描述和外接框 box=[x0, y0, x1, y1]（像素坐标，原点在左上角，框要紧贴单品）。\n"
+        )
+        + "- 一双鞋算一件，框住两只鞋；外套和里面的上衣分别列出；成对的耳环算一件。\n"
         "- 帽子、围巾、腰带、首饰、眼镜等归为 accessory；袜子也归为 accessory。\n"
         "- 不要列出皮肤、头发、手机、饮料、背景里的物品；被遮挡到看不出是什么的单品不要列。\n"
         f"- 最多 {MAX_PIECES} 件。图中没有可拆分的单品时返回空列表。"
@@ -186,7 +191,11 @@ def detect(bgr: np.ndarray, mode: Mode) -> Tuple[List[Dict], str]:
     if b is None:
         raise LLMRecognitionError("未配置 AI 识别")
     image_b64, scale, sw, sh = _encode_full(bgr)
-    prompt = _detect_prompt(mode, sw, sh)
+    # 默认要像素坐标；有的视觉模型（如千问 VL）更习惯 0–1000 归一化坐标，可用 WARDROBE_DETECT_COORDS=norm1000 切换
+    from ..config import get_settings
+
+    normalized = get_settings().detect_coords == "norm1000"
+    prompt = _detect_prompt(mode, sw, sh, normalized)
     if b == "deepseek":
         det, model = _detect_deepseek(image_b64, prompt)
     else:
@@ -196,7 +205,10 @@ def detect(bgr: np.ndarray, mode: Mode) -> Tuple[List[Dict], str]:
     for it in det.items[:MAX_PIECES]:
         if len(it.box) != 4:
             continue
-        x0, y0, x1, y1 = (int(round(v / scale)) for v in it.box)
+        if normalized:
+            x0, y0, x1, y1 = (int(round(v / 1000 * (w if k % 2 == 0 else h))) for k, v in enumerate(it.box))
+        else:
+            x0, y0, x1, y1 = (int(round(v / scale)) for v in it.box)
         x0, x1 = sorted((max(0, min(w, x0)), max(0, min(w, x1))))
         y0, y1 = sorted((max(0, min(h, y0)), max(0, min(h, y1))))
         if (x1 - x0) < 8 or (y1 - y0) < 8:

@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .config import get_settings
 from .database import init_db
 from .i18n import LocalizeMiddleware
-from .pipeline import llm_recognition, segmentation
+from .pipeline import imagegen, llm_recognition, segmentation
 from .pipeline.runner import runner
 from .routers import account, auth, clothes, demo, jobs, meta, outfits, parse, stats, usage
 
@@ -33,6 +33,7 @@ async def lifespan(_: FastAPI):
     runner.start()
     log.info("服务已启动，存储目录 %s", settings.storage_path)
     log.info("属性识别后端：%s", llm_recognition.status())
+    log.info("商品图生成：%s", imagegen.status())
     backends = segmentation.available_backends()
     log.info("分割后端：%s", " → ".join(backends))
     if backends == ["grabcut"]:

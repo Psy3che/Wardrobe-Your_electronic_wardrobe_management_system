@@ -234,6 +234,10 @@ class _Context:
         if self.report is not None:
             quality.assess_completeness(self.report, self.mask)
             quality.route(self.report)
+            if self.params.get("image_origin") and self.report.route != "pass" and res.method != "none":
+                # AI 生成的商品图本身就是完整、清晰的；照片的缺陷已由生成补全，不再建议重拍或增强
+                self.report.route = "pass"
+                self.report.reasons = []
             self.item.quality_status = self.report.route
             self.item.quality_metrics = self.report.to_dict()
         if res.method == "none":

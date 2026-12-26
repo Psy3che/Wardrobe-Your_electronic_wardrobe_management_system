@@ -56,6 +56,7 @@ class ClothesOut(BaseModel):
     recognition_confidence: Optional[Dict[str, float]]
     pending_fields: List[str]
     images: Dict[str, str]  # kind -> 需鉴权的接口路径
+    image_origin: Optional[str] = None  # 非空表示 original 为 AI 生成的商品图，source 为照片中的真实局部
     wear_count: int = 0
     last_worn: Optional[datetime] = None
     latest_job_id: Optional[int] = None

@@ -43,6 +43,7 @@ def image_links(item: Clothes) -> Dict[str, str]:
         ("enhanced", "enhanced_image"),
         ("mask", "mask_path"),
         ("thumb", "thumb_path"),
+        ("source", "source_image"),
     ):
         path = getattr(item, field)
         if path:
@@ -72,6 +73,7 @@ def _base(item: Clothes, usage, job_id) -> dict:
         recognition_confidence=item.recognition_confidence,
         pending_fields=list(item.pending_fields or []),
         images=image_links(item),
+        image_origin=item.image_origin,
         wear_count=cnt,
         last_worn=last,
         latest_job_id=job_id,

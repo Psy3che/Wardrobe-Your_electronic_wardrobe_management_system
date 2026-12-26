@@ -325,4 +325,12 @@ const en = <String, String>{
   '待识别': 'To be recognized',
   '从穿搭照拆分（服装解析）': 'Split from an outfit photo (clothing parsing)',
   '从平铺图拆分': 'Split from a flat-lay photo',
+  '商品图': 'Product shot',
+  '原照片': 'Photo',
+  'AI 商品图': 'AI product shot',
+  'AI 根据照片生成的商品图，被遮挡部分为推测，可点"原照片"查看真实样子':
+      'AI-generated from your photo; hidden parts are inferred. Tap "Photo" to see the real item.',
+  '生成中（{n}）': 'Generating ({n})',
+  '商品图生成失败，使用照片抠图：{e}': 'Product shot failed, using the cutout from your photo: {e}',
+  'AI 生成中…': 'Generating…',
 };

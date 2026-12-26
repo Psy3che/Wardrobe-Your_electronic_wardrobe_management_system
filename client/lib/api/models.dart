@@ -23,6 +23,7 @@ class Clothes {
             .map((k, v) => MapEntry(k as String, (v as num).toDouble())),
         pendingFields = List<String>.from(j['pending_fields'] as List? ?? const []),
         images = Map<String, String>.from(j['images'] as Map? ?? const {}),
+        imageOrigin = j['image_origin'] as String?,
         wearCount = (j['wear_count'] as int?) ?? 0,
         lastWorn = _date(j['last_worn']),
         latestJobId = j['latest_job_id'] as int?,
@@ -38,6 +39,10 @@ class Clothes {
   final Map<String, double> confidence;
   final List<String> pendingFields;
   final Map<String, String> images;
+
+  /// 非空：主图是 AI 根据照片生成的商品图，images['source'] 是照片里截下的真实局部。
+  final String? imageOrigin;
+  bool get isAiGenerated => imageOrigin != null;
   final int wearCount;
   final DateTime? lastWorn;
   final int? latestJobId;
@@ -104,10 +109,17 @@ class ParsedPiece {
       : index = j['index'] as int,
         category = j['category'] as String?,
         color = j['color'] as String?,
-        description = (j['description'] as String?) ?? '';
+        description = (j['description'] as String?) ?? '',
+        genStatus = (j['gen_status'] as String?) ?? 'none',
+        genError = j['gen_error'] as String?;
   final int index;
   final String? category, color;
   final String description;
+
+  /// AI 商品图：none（不生成）/ pending / done / failed（失败时用直接抠图）。
+  final String genStatus;
+  final String? genError;
+  bool get generating => genStatus == 'pending';
 }
 
 class ParseResult {
@@ -116,13 +128,17 @@ class ParseResult {
         mode = j['mode'] as String,
         detector = j['detector'] as String,
         items = (j['items'] as List).map((e) => ParsedPiece.fromJson(e as Map<String, dynamic>)).toList(),
-        notes = [for (final n in j['notes'] as List) n as String];
+        notes = [for (final n in j['notes'] as List) n as String],
+        imagegen = j['imagegen'] as String?;
   final String parseId, mode, detector;
+  final String? imagegen;
   final List<ParsedPiece> items;
   final List<String> notes;
 
   bool get usedAi => detector != 'local';
-  String previewPath(int index) => '/parse/$parseId/preview/$index';
+  bool get generating => items.any((e) => e.generating);
+  // 生成完成后换一个地址，让图片缓存刷新为商品图
+  String previewPath(ParsedPiece p) => '/parse/$parseId/preview/${p.index}?v=${p.genStatus}';
   String get sourcePath => '/parse/$parseId/source';
 }
 

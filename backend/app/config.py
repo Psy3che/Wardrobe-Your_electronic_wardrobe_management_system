@@ -61,9 +61,25 @@ class Settings(BaseSettings):
     )
     deepseek_base_url: str = "https://api.deepseek.com"
     deepseek_model: str = "deepseek-flash"  # 需为支持图片输入的模型
+    detect_coords: Literal["pixel", "norm1000"] = "pixel"  # 穿搭照拆分时让模型返回的坐标形式
     anthropic_api_key: str = Field(
         default="", repr=False, validation_alias=AliasChoices("ANTHROPIC_API_KEY", "WARDROBE_ANTHROPIC_API_KEY")
     )
+
+    # --- 商品图生成（穿搭照拆分后，把每件单品重新生成为白底商品图）---
+    # auto：有 ARK_API_KEY 用火山方舟 Seedream，否则有 DASHSCOPE_API_KEY 用阿里云百炼千问图像编辑；off：不生成
+    imagegen: Literal["auto", "ark", "dashscope", "off"] = "auto"
+    ark_api_key: str = Field(default="", repr=False, validation_alias=AliasChoices("ARK_API_KEY", "WARDROBE_ARK_API_KEY"))
+    ark_base_url: str = "https://ark.cn-beijing.volces.com/api/v3"
+    ark_image_model: str = "doubao-seedream-5-5-261028"  # 也可填推理接入点 ID（ep-...）
+    ark_image_size: str = "1K"
+    dashscope_api_key: str = Field(
+        default="", repr=False, validation_alias=AliasChoices("DASHSCOPE_API_KEY", "WARDROBE_DASHSCOPE_API_KEY")
+    )
+    dashscope_base_url: str = "https://dashscope.aliyuncs.com/api/v1"  # 新加坡地域：https://dashscope-intl.aliyuncs.com/api/v1
+    dashscope_image_model: str = "qwen-image-edit-plus"
+    imagegen_timeout_seconds: float = 120.0
+    imagegen_workers: int = 4
 
     # --- 质量判定阈值（5.2）---
     sharpness_good: float = 10.0  # 平滑后拉普拉斯方差（512 长边下）

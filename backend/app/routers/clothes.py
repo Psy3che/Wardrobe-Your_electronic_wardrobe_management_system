@@ -216,7 +216,7 @@ def patch_clothes(
 
 
 def remove_item_files(item: Clothes) -> None:
-    for field in ("original_image", "cutout_image", "enhanced_image", "mask_path", "thumb_path"):
+    for field in ("original_image", "cutout_image", "enhanced_image", "mask_path", "thumb_path", "source_image"):
         storage.delete_file(getattr(item, field))
 
 
@@ -261,13 +261,14 @@ def reprocess(
     return job
 
 
-ImageKind = Literal["original", "cutout", "enhanced", "mask", "thumb"]
+ImageKind = Literal["original", "cutout", "enhanced", "mask", "thumb", "source"]
 _FIELD = {
     "original": "original_image",
     "cutout": "cutout_image",
     "enhanced": "enhanced_image",
     "mask": "mask_path",
     "thumb": "thumb_path",
+    "source": "source_image",
 }
 
 

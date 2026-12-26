@@ -1,0 +1,189 @@
+"""商品图生成：把穿搭照里截下的一件单品，重新生成为一张干净的白底商品图。
+
+照片里的单品常被手、包带、头发、其他衣物挡住，直接抠图会缺块、边缘发虚。这里调用图像编辑模型，
+参照照片局部"重画"出这件单品的完整平铺图：
+
+- ``ark``：火山方舟 Doubao-Seedream（``/images/generations``，参考图 + 提示词）
+- ``dashscope``：阿里云百炼千问图像编辑 Qwen-Image-Edit（``/services/aigc/multimodal-generation/generation``）
+
+生成图是 AI 根据照片推测出来的，被挡住的部分、背面细节不一定与实物一致。因此入库时
+**照片里的真实局部一并保存**（``Clothes.source_image``），界面上明确标注"AI 生成的商品图"。
+
+任何失败都抛出 ``ImageGenError``，调用方退回到直接抠图的结果。
+"""
+from __future__ import annotations
+
+import base64
+import io
+import logging
+from typing import Optional, Tuple
+
+import httpx
+from PIL import Image
+
+from ..config import get_settings
+from ..vocab import CATEGORIES
+
+log = logging.getLogger(__name__)
+
+MAX_INPUT_SIDE = 1536
+MIN_INPUT_SIDE = 384  # 两家接口都要求参考图不能太小
+
+
+class ImageGenError(RuntimeError):
+    pass
+
+
+def backend() -> Optional[str]:
+    s = get_settings()
+    if s.imagegen == "off":
+        return None
+    if s.imagegen in ("ark", "dashscope"):
+        return s.imagegen
+    if s.ark_api_key:
+        return "ark"
+    if s.dashscope_api_key:
+        return "dashscope"
+    return None
+
+
+def is_configured() -> bool:
+    return backend() is not None
+
+
+def status() -> str:
+    s = get_settings()
+    b = backend()
+    if b == "ark":
+        return f"ark:{s.ark_image_model}"
+    if b == "dashscope":
+        return f"dashscope:{s.dashscope_image_model}"
+    return "off（未配置 ARK_API_KEY 或 DASHSCOPE_API_KEY，拆分结果为直接抠图）"
+
+
+_EXTRA = {
+    "shoes": "一双鞋并排摆放，鞋头朝前，略带侧面角度。",
+    "accessory": "如果是耳环、袜子等成对的单品，成对摆放。",
+    "bag": "包身正面朝前，背带或提手自然摆放。",
+    "dress": "完整展示从领口到裙摆的整条裙子。",
+    "pants": "完整展示从腰头到裤脚的整条裤子，两条裤腿平行摆放。",
+    "skirt": "完整展示从腰头到裙摆的整条裙子。",
+}
+
+
+def build_prompt(description: str, category: Optional[str]) -> str:
+    cat = CATEGORIES.get(category or "", "单品")
+    what = description or cat
+    return (
+        f"把这张照片里的「{what}」单独提取出来，生成一张电商商品图。"
+        f"只保留这一件{cat}，去掉人物、皮肤、头发和其他衣物、配饰。"
+        "正面平铺或自然展开，完整展示整件单品，被遮挡的部分按同一款式合理补全。"
+        "严格保持原有的颜色、图案、面料质感、版型和细节，不要改款，不要添加新的装饰。"
+        + _EXTRA.get(category or "", "")
+        + "纯白色背景，柔和均匀的影棚光，单品居中，四周留白，不要阴影以外的任何东西，不要文字和水印。"
+    )
+
+
+def _encode(img: Image.Image) -> str:
+    img = img.convert("RGB")
+    w, h = img.size
+    scale = min(1.0, MAX_INPUT_SIDE / max(w, h))
+    if min(w, h) * scale < MIN_INPUT_SIDE:
+        scale = MIN_INPUT_SIDE / min(w, h)
+    if scale != 1.0:
+        img = img.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=92)
+    return "data:image/jpeg;base64," + base64.standard_b64encode(buf.getvalue()).decode("ascii")
+
+
+def _error_detail(r: httpx.Response) -> str:
+    try:
+        j = r.json()
+    except Exception:  # noqa: BLE001
+        return ""
+    err = j.get("error") if isinstance(j.get("error"), dict) else {}
+    return str(err.get("message") or j.get("message") or j.get("code") or "")[:150]
+
+
+def _download(client: httpx.Client, url: str) -> Image.Image:
+    r = client.get(url)
+    if r.status_code != 200:
+        raise ImageGenError(f"下载生成图失败（{r.status_code}）")
+    return _open(r.content)
+
+
+def _open(data: bytes) -> Image.Image:
+    try:
+        img = Image.open(io.BytesIO(data))
+        img.load()
+    except Exception as e:  # noqa: BLE001
+        raise ImageGenError("生成结果不是有效的图片") from e
+    return img.convert("RGB")
+
+
+def _generate_ark(client: httpx.Client, image_uri: str, prompt: str) -> Image.Image:
+    s = get_settings()
+    body = {
+        "model": s.ark_image_model,
+        "prompt": prompt,
+        "image": image_uri,
+        "size": s.ark_image_size,
+        "response_format": "b64_json",
+        "watermark": False,
+    }
+    r = client.post(f"{s.ark_base_url.rstrip('/')}/images/generations", json=body,
+                    headers={"Authorization": f"Bearer {s.ark_api_key}"})
+    if r.status_code in (401, 403):
+        raise ImageGenError("火山方舟 API 密钥无效，或未开通该图片生成模型")
+    if r.status_code != 200:
+        raise ImageGenError(f"火山方舟 API 返回错误 {r.status_code} {_error_detail(r)}".strip())
+    data = (r.json().get("data") or [])
+    if not data:
+        raise ImageGenError("火山方舟没有返回图片")
+    item = data[0]
+    if item.get("b64_json"):
+        return _open(base64.b64decode(item["b64_json"]))
+    if item.get("url"):
+        return _download(client, item["url"])
+    raise ImageGenError(f"火山方舟没有返回图片：{item.get('error') or ''}".strip("："))
+
+
+def _generate_dashscope(client: httpx.Client, image_uri: str, prompt: str) -> Image.Image:
+    s = get_settings()
+    body = {
+        "model": s.dashscope_image_model,
+        "input": {"messages": [{"role": "user", "content": [{"image": image_uri}, {"text": prompt}]}]},
+        "parameters": {"n": 1, "watermark": False, "prompt_extend": False},
+    }
+    r = client.post(f"{s.dashscope_base_url.rstrip('/')}/services/aigc/multimodal-generation/generation",
+                    json=body, headers={"Authorization": f"Bearer {s.dashscope_api_key}"})
+    if r.status_code in (401, 403):
+        raise ImageGenError("阿里云百炼 API 密钥无效，或未开通该图像编辑模型")
+    if r.status_code != 200:
+        raise ImageGenError(f"阿里云百炼 API 返回错误 {r.status_code} {_error_detail(r)}".strip())
+    try:
+        content = r.json()["output"]["choices"][0]["message"]["content"]
+        url = next(c["image"] for c in content if c.get("image"))
+    except (KeyError, IndexError, TypeError, StopIteration) as e:
+        raise ImageGenError("阿里云百炼没有返回图片") from e
+    return _download(client, url)
+
+
+def generate(photo_crop: Image.Image, description: str, category: Optional[str]) -> Tuple[Image.Image, str]:
+    """返回 (白底商品图, 生成方式标识)。失败抛 ImageGenError。"""
+    b = backend()
+    if b is None:
+        raise ImageGenError("未配置商品图生成服务")
+    s = get_settings()
+    prompt = build_prompt(description, category)
+    uri = _encode(photo_crop)
+    try:
+        with httpx.Client(timeout=s.imagegen_timeout_seconds) as client:
+            img = _generate_ark(client, uri, prompt) if b == "ark" else _generate_dashscope(client, uri, prompt)
+    except httpx.TimeoutException as e:
+        raise ImageGenError("生成商品图超时") from e
+    except httpx.HTTPError as e:
+        raise ImageGenError("无法连接商品图生成服务") from e
+    model = s.ark_image_model if b == "ark" else s.dashscope_image_model
+    return img, f"ai:{b}:{model}"

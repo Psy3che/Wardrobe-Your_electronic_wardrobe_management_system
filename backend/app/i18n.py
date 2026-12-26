@@ -24,7 +24,7 @@ DEFAULT_LANG = "zh"
 current_lang: ContextVar[str] = ContextVar("current_lang", default=DEFAULT_LANG)
 
 # 只翻译这些字段；衣物名称、备注、品牌等用户数据保持原样
-LOCALIZED_KEYS = {"detail", "message", "msg", "error", "processing_notice", "reasons", "notes"}
+LOCALIZED_KEYS = {"detail", "message", "msg", "error", "processing_notice", "reasons", "notes", "gen_error"}
 
 
 def parse_accept_language(header: str | None) -> str:
@@ -171,6 +171,22 @@ EN: Dict[str, str] = {
     "没有在照片里找到可拆分的单品": "No items were found in this photo",
     "未配置 AI 识别": "AI recognition isn't configured",
     "模型返回的 JSON 不符合要求：{e}": "The model's JSON didn't match the expected format: {e}",
+    # AI 商品图生成
+    "还有单品正在生成商品图，请稍候再确认": "Some product images are still being generated. Please wait a moment.",
+    "生成商品图失败": "Couldn't generate the product image",
+    "未配置商品图生成服务，单品图是从照片直接抠出的；配置后可生成完整的白底商品图":
+        "No product image service is configured, so items are cut straight out of the photo; configure one to get complete product shots on white",
+    "未配置商品图生成服务": "No product image service is configured",
+    "生成商品图超时": "Generating the product image timed out",
+    "无法连接商品图生成服务": "Can't reach the product image service",
+    "火山方舟 API 密钥无效，或未开通该图片生成模型": "The Volcengine Ark API key is invalid, or the image model isn't enabled",
+    "火山方舟 API 返回错误 {code}": "Volcengine Ark API returned error {code}",
+    "火山方舟没有返回图片": "Volcengine Ark returned no image",
+    "阿里云百炼 API 密钥无效，或未开通该图像编辑模型": "The Alibaba Model Studio API key is invalid, or the image editing model isn't enabled",
+    "阿里云百炼 API 返回错误 {code}": "Alibaba Model Studio API returned error {code}",
+    "阿里云百炼没有返回图片": "Alibaba Model Studio returned no image",
+    "下载生成图失败（{code}）": "Couldn't download the generated image ({code})",
+    "生成结果不是有效的图片": "The generated result isn't a valid image",
 }
 
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")

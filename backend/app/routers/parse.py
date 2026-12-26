@@ -11,6 +11,7 @@ import re
 import shutil
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import List, Literal, Optional
 
@@ -25,7 +26,7 @@ from ..config import get_settings
 from ..database import get_db
 from ..deps import get_current_user
 from ..models import User
-from ..pipeline import enhancement, outfit
+from ..pipeline import enhancement, imagegen, outfit
 from ..pipeline.imaging import ImageValidationError, compose_rgba, pil_to_bgr, validate_and_normalize
 from ..pipeline.runner import runner
 from ..schemas import UploadAccepted, UploadOut
@@ -44,6 +45,9 @@ class ParsedPiece(BaseModel):
     color: Optional[str] = None
     description: str = ""
     box: List[int] = Field(description="单品在原照片中的位置 x0,y0,x1,y1")
+    gen_status: Literal["none", "pending", "done", "failed"] = Field(
+        "none", description="AI 商品图生成状态；done 时预览图为生成的商品图，否则为直接抠图")
+    gen_error: Optional[str] = None
 
 
 class ParseOut(BaseModel):
@@ -54,6 +58,7 @@ class ParseOut(BaseModel):
     height: int
     items: List[ParsedPiece]
     notes: List[str]
+    imagegen: Optional[str] = Field(None, description="商品图生成服务；为空表示只做直接抠图")
 
 
 class ConfirmIn(BaseModel):
@@ -93,6 +98,91 @@ def _preview(bgr, mask, size: int = 512) -> Image.Image:
     img = Image.alpha_composite(bg, rgba).convert("RGB")
     img.thumbnail((size, size), Image.LANCZOS)
     return img
+
+
+# ---------------------------------------------------------------- AI 商品图（后台生成）
+_gen_pool: Optional[ThreadPoolExecutor] = None
+
+
+def _pool() -> ThreadPoolExecutor:
+    global _gen_pool
+    if _gen_pool is None:
+        _gen_pool = ThreadPoolExecutor(max_workers=max(1, get_settings().imagegen_workers),
+                                       thread_name_prefix="imagegen")
+    return _gen_pool
+
+
+def _gen_box(box, size, pad: float = 0.2):
+    """给生成模型的参考局部：比单品外接框大一圈，保留一些上下文。"""
+    w, h = size
+    x0, y0, x1, y1 = box
+    px, py = int((x1 - x0) * pad) + 8, int((y1 - y0) * pad) + 8
+    return max(0, x0 - px), max(0, y0 - py), min(w, x1 + px), min(h, y1 + py)
+
+
+def _status_path(d: Path, i: int) -> Path:
+    return d / f"{i}_gen.json"
+
+
+def _gen_status(d: Path, i: int) -> dict:
+    p = _status_path(d, i)
+    if not p.exists():
+        return {"status": "none"}
+    try:
+        return json.loads(p.read_text())
+    except (OSError, ValueError):
+        return {"status": "pending"}
+
+
+def _write_status(d: Path, i: int, st: dict) -> None:
+    if not d.exists():
+        return  # 草稿已被取消或确认
+    tmp = d / f"{i}_gen.json.tmp"
+    tmp.write_text(json.dumps(st, ensure_ascii=False))
+    tmp.replace(_status_path(d, i))
+
+
+def _gen_job(d: Path, it: dict) -> None:
+    i = it["index"]
+    try:
+        src = Image.open(d / "source.jpg").convert("RGB")
+        crop = src.crop(_gen_box(it["box"], src.size))
+        img, tag = imagegen.generate(crop, it.get("description") or "", it.get("category"))
+        if not d.exists():
+            return
+        img.save(d / f"{i}_gen.jpg", quality=93)
+        prev = img.copy()
+        prev.thumbnail((512, 512), Image.LANCZOS)
+        prev.save(d / f"{i}_preview_gen.jpg", quality=88)
+        _write_status(d, i, {"status": "done", "origin": tag})
+    except Exception as e:  # noqa: BLE001
+        log.warning("商品图生成失败（第 %d 件）：%s", i, e)
+        msg = str(e) if isinstance(e, imagegen.ImageGenError) else "生成商品图失败"
+        try:
+            _write_status(d, i, {"status": "failed", "error": msg})
+        except OSError:
+            pass
+
+
+def _start_generation(d: Path, meta: dict) -> None:
+    if not imagegen.is_configured():
+        return
+    for it in meta["items"]:
+        if not (it.get("description") or it.get("category")):
+            continue  # 不知道是什么的单品无法描述给生成模型
+        _write_status(d, it["index"], {"status": "pending"})
+        _pool().submit(_gen_job, d, it)
+
+
+def _out(parse_id: str, d: Path, meta: dict) -> "ParseOut":
+    items = []
+    for it in meta["items"]:
+        st = _gen_status(d, it["index"])
+        items.append(ParsedPiece(**{k: it[k] for k in ("index", "category", "color", "description", "box")},
+                                 gen_status=st.get("status", "none"), gen_error=st.get("error")))
+    return ParseOut(parse_id=parse_id, mode=meta["mode"], detector=meta["detector"], width=meta["width"],
+                    height=meta["height"], notes=meta["notes"], items=items,
+                    imagegen=imagegen.status() if imagegen.is_configured() else None)
 
 
 def _run_parse(bgr, mode: str, d: Path) -> dict:
@@ -136,17 +226,26 @@ async def parse_photo(
         log.exception("拆分失败")
         raise HTTPException(500, "拆分失败，请换一张照片重试")
     meta["original_format"], meta["original_size"] = norm.original_format, list(norm.original_size)
+    if meta["items"] and not imagegen.is_configured():
+        meta["notes"].append("未配置商品图生成服务，单品图是从照片直接抠出的；配置后可生成完整的白底商品图")
     (d / "meta.json").write_text(json.dumps(meta, ensure_ascii=False))
+    _start_generation(d, meta)
     log.info("用户 %s 拆分照片（%s）：%d 件，检测器 %s", user.id, mode, len(meta["items"]), meta["detector"])
-    return ParseOut(parse_id=parse_id, mode=mode, detector=meta["detector"], width=meta["width"],
-                    height=meta["height"], notes=meta["notes"],
-                    items=[ParsedPiece(**{k: it[k] for k in ("index", "category", "color", "description", "box")})
-                           for it in meta["items"]])
+    return _out(parse_id, d, meta)
+
+
+@router.get("/{parse_id}", response_model=ParseOut, summary="查看拆分结果（含商品图生成进度）")
+def get_parse(parse_id: str, user: User = Depends(get_current_user)):
+    d = _draft_dir(user.id, parse_id)
+    return _out(parse_id, d, json.loads((d / "meta.json").read_text()))
 
 
 @router.get("/{parse_id}/preview/{index}", summary="单品预览图（白底，需鉴权）")
 def preview(parse_id: str, index: int, user: User = Depends(get_current_user)):
-    p = _draft_dir(user.id, parse_id) / f"{int(index)}_preview.jpg"
+    d = _draft_dir(user.id, parse_id)
+    p = d / f"{int(index)}_preview_gen.jpg"
+    if not p.exists():
+        p = d / f"{int(index)}_preview.jpg"
     if not p.exists():
         raise HTTPException(404, "图片不存在")
     return Response(p.read_bytes(), media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
@@ -166,10 +265,16 @@ def confirm(parse_id: str, body: ConfirmIn, user: User = Depends(get_current_use
     chosen = sorted(set(body.indices))
     if any(i not in items for i in chosen):
         raise HTTPException(422, "选择的单品不存在")
+    if any(_gen_status(d, i).get("status") == "pending" for i in chosen):
+        raise HTTPException(409, "还有单品正在生成商品图，请稍候再确认")
     src = Image.open(d / "source.jpg").convert("RGB")
     accepted = []
     for i in chosen:
         it = items[i]
+        st = _gen_status(d, i)
+        if st.get("status") == "done" and (d / f"{i}_gen.jpg").exists():
+            accepted.append(_confirm_generated(db, user, d, meta, it, src, st["origin"], parse_id))
+            continue
         x0, y0, x1, y1 = it["crop"]
         stem = storage.new_stem()
         # 预先算好的蒙版交给流水线的分割阶段直接使用
@@ -190,6 +295,25 @@ def confirm(parse_id: str, body: ConfirmIn, user: User = Depends(get_current_use
     shutil.rmtree(d, ignore_errors=True)
     log.info("用户 %s 从拆分结果入库 %d 件", user.id, len(accepted))
     return UploadOut(accepted=accepted, rejected=[])
+
+
+def _confirm_generated(db, user, d: Path, meta: dict, it: dict, src: Image.Image, origin: str, parse_id: str):
+    """用 AI 生成的商品图入库：生成图作为处理对象，照片里的真实局部另存为 source_image。"""
+    i = it["index"]
+    stem = storage.new_stem()
+    source = storage.save_image(user.id, stem, "source", src.crop(_gen_box(it["box"], src.size)))
+    gen = Image.open(d / f"{i}_gen.jpg").convert("RGB")
+    hint = {k: it.get(k) for k in ("category", "category_confidence", "description", "description_en")}
+    hint["source"] = f"outfit-parse:{meta['detector']}"
+    item, job = create_item_from_image(
+        db, user, gen, "JPEG", gen.size,
+        extra={"source_image": source, "image_origin": origin[:80]},
+        params={"hint": hint, "parsed_from": {"parse_id": parse_id, "index": i, "box": it["box"]},
+                "image_origin": origin},
+        stem=stem,
+    )
+    runner.submit(job.id)
+    return UploadAccepted(clothes_id=item.id, job_id=job.id, filename=it.get("description") or f"#{i + 1}")
 
 
 @router.delete("/{parse_id}", status_code=204, summary="放弃拆分结果")

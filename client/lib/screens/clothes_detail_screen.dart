@@ -94,10 +94,13 @@ class _ClothesDetailScreenState extends State<ClothesDetailScreen> {
   // ------------------------------------------------------------ 图片对照
   Widget _viewer(Clothes c) {
     final kinds = <String, String>{
+      if (c.isAiGenerated && c.images.containsKey('cutout')) 'cutout': tr('商品图'),
+      if (c.isAiGenerated && c.images.containsKey('source')) 'source': tr('原照片'),
+      if (c.isAiGenerated && c.images.containsKey('source')) 'compare_src': tr('对照'),
       if (c.images.containsKey('enhanced')) 'enhanced': tr('增强图'),
-      if (c.images.containsKey('cutout')) 'cutout': tr('去背景'),
-      if (c.images.containsKey('original')) 'original': tr('原图'),
-      if (c.images.containsKey('original') && (c.images.containsKey('enhanced') || c.images.containsKey('cutout')))
+      if (!c.isAiGenerated && c.images.containsKey('cutout')) 'cutout': tr('去背景'),
+      if (!c.isAiGenerated && c.images.containsKey('original')) 'original': tr('原图'),
+      if (!c.isAiGenerated && c.images.containsKey('original') && (c.images.containsKey('enhanced') || c.images.containsKey('cutout')))
         'compare': tr('对照'),
     };
     var view = _view;
@@ -119,9 +122,26 @@ class _ClothesDetailScreenState extends State<ClothesDetailScreen> {
           Expanded(child: labeled(c.images.containsKey('enhanced') ? 'enhanced' : 'cutout',
               c.images.containsKey('enhanced') ? tr('增强后') : tr('去背景'))),
         ]),
+      'compare_src' => Row(children: [
+          Expanded(child: labeled('source', tr('原照片'))),
+          const SizedBox(width: 8),
+          Expanded(child: labeled('cutout', tr('AI 商品图'))),
+        ]),
       _ => img(view),
     };
     return Column(children: [
+      if (c.isAiGenerated)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(children: [
+            Icon(Icons.auto_awesome, size: 16, color: Theme.of(context).colorScheme.primary),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(tr('AI 根据照片生成的商品图，被遮挡部分为推测，可点"原照片"查看真实样子'),
+                  style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.outline)),
+            ),
+          ]),
+        ),
       Expanded(child: body),
       if (kinds.length > 1) ...[
         const SizedBox(height: 8),

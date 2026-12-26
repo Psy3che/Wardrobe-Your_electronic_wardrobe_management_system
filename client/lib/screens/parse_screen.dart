@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -27,6 +29,7 @@ class _ParseScreenState extends State<ParseScreen> with SingleTickerProviderStat
   final Set<int> _selected = {};
   bool _parsing = false, _saving = false;
   String? _error;
+  Timer? _poll;
 
   String get _mode => _tabs.index == 0 ? 'outfit' : 'flat';
 
@@ -37,6 +40,7 @@ class _ParseScreenState extends State<ParseScreen> with SingleTickerProviderStat
 
   @override
   void dispose() {
+    _poll?.cancel();
     _discardDraft();
     _tabs.dispose();
     super.dispose();
@@ -52,6 +56,7 @@ class _ParseScreenState extends State<ParseScreen> with SingleTickerProviderStat
   }
 
   void _reset() {
+    _poll?.cancel();
     _discardDraft();
     setState(() {
       _photo = null;
@@ -95,11 +100,30 @@ class _ParseScreenState extends State<ParseScreen> with SingleTickerProviderStat
         _result = r;
         _selected.addAll(r.items.map((e) => e.index));
       });
+      _startPolling();
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _parsing = false);
     }
+  }
+
+  /// AI 商品图在服务器后台逐件生成，这里定时刷新进度。
+  void _startPolling() {
+    _poll?.cancel();
+    if (!(_result?.generating ?? false)) return;
+    _poll = Timer.periodic(const Duration(seconds: 2), (_) async {
+      final r = _result;
+      if (r == null || !mounted) return _poll?.cancel();
+      try {
+        final fresh = await _api.getParse(r.parseId);
+        if (!mounted || _result?.parseId != r.parseId) return;
+        setState(() => _result = fresh);
+        if (!fresh.generating) _poll?.cancel();
+      } on ApiException catch (e) {
+        if (e.statusCode == 404) _poll?.cancel();
+      }
+    });
   }
 
   Future<void> _confirm() async {
@@ -324,10 +348,12 @@ class _ParseScreenState extends State<ParseScreen> with SingleTickerProviderStat
               OutlinedButton(onPressed: _saving ? null : _reset, child: Text(tr('取消'))),
               const SizedBox(width: 10),
               FilledButton(
-                onPressed: _selected.isEmpty || _saving ? null : _confirm,
+                onPressed: _selected.isEmpty || _saving || _pendingSelected(r) > 0 ? null : _confirm,
                 child: _saving
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : Text(tr('确定（{n} 件）', {'n': _selected.length})),
+                    : Text(_pendingSelected(r) > 0
+                        ? tr('生成中（{n}）', {'n': _pendingSelected(r)})
+                        : tr('确定（{n} 件）', {'n': _selected.length})),
               ),
             ]),
           ),
@@ -342,6 +368,8 @@ class _ParseScreenState extends State<ParseScreen> with SingleTickerProviderStat
     final sep = spacedLanguage ? ' ' : '';
     return p.color != null ? '${colorName(p.color)}$sep${categoryName(p.category)}' : categoryName(p.category);
   }
+
+  int _pendingSelected(ParseResult r) => r.items.where((e) => e.generating && _selected.contains(e.index)).length;
 
   Widget _pieceTile(ParseResult r, ParsedPiece p) {
     final cs = Theme.of(context).colorScheme;
@@ -362,8 +390,31 @@ class _ParseScreenState extends State<ParseScreen> with SingleTickerProviderStat
             child: Stack(fit: StackFit.expand, children: [
               Padding(
                 padding: const EdgeInsets.all(6),
-                child: AuthImage(r.previewPath(p.index), background: Colors.white),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 400),
+                  child: AuthImage(r.previewPath(p), key: ValueKey(p.genStatus), background: Colors.white),
+                ),
               ),
+              if (p.generating) const Positioned.fill(child: _Generating()),
+              if (p.genStatus == 'failed')
+                Positioned(
+                  left: 6,
+                  top: 6,
+                  child: Tooltip(
+                    message: tr('商品图生成失败，使用照片抠图：{e}', {'e': p.genError ?? ''}),
+                    child: Icon(Icons.info_outline, size: 18, color: cs.error),
+                  ),
+                ),
+              if (p.genStatus == 'done')
+                Positioned(
+                  left: 6,
+                  top: 6,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(color: cs.primary.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(8)),
+                    child: const Text('AI', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
+                  ),
+                ),
               Positioned(
                 right: 6,
                 bottom: 6,
@@ -378,6 +429,48 @@ class _ParseScreenState extends State<ParseScreen> with SingleTickerProviderStat
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
           ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// 单品商品图生成中：半透明遮罩 + 流光。
+class _Generating extends StatefulWidget {
+  const _Generating();
+
+  @override
+  State<_Generating> createState() => _GeneratingState();
+}
+
+class _GeneratingState extends State<_Generating> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))
+    ..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (_, _) => Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment(-1.5 + 3 * _c.value, -0.4),
+            end: Alignment(-0.5 + 3 * _c.value, 0.4),
+            colors: [Colors.white.withValues(alpha: 0.55), cs.primaryContainer.withValues(alpha: 0.85), Colors.white.withValues(alpha: 0.55)],
+          ),
+        ),
+        alignment: Alignment.center,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.auto_awesome, color: cs.primary),
+          const SizedBox(height: 4),
+          Text(tr('AI 生成中…'), style: TextStyle(fontSize: 12, color: cs.primary)),
         ]),
       ),
     );

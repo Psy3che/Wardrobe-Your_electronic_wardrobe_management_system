@@ -49,6 +49,10 @@ class Clothes(Base):
     enhanced_image: Mapped[Optional[str]] = mapped_column(String(255))
     mask_path: Mapped[Optional[str]] = mapped_column(String(255))
     thumb_path: Mapped[Optional[str]] = mapped_column(String(255))  # 网格缩略图（懒加载）
+    # 从穿搭照拆分并由 AI 重新生成商品图时：source_image 是照片里截下的真实局部，
+    # original_image 是生成的商品图；image_origin 记录生成方式（如 ai:ark:doubao-seedream-5-5）
+    source_image: Mapped[Optional[str]] = mapped_column(String(255))
+    image_origin: Mapped[Optional[str]] = mapped_column(String(80))
 
     # 识别结果
     category: Mapped[Optional[str]] = mapped_column(String(32), index=True)
