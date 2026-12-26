@@ -120,7 +120,7 @@ DeepSeek 默认模型为 `deepseek-flash`（需支持图片输入），可用 `W
 |---|---|---|---|
 | 火山方舟 Doubao-Seedream | `ARK_API_KEY=...` | `doubao-seedream-5-5-261028`（`WARDROBE_ARK_IMAGE_MODEL`） | 约 0.2 元/张 |
 | 阿里云百炼 千问图像编辑 | `DASHSCOPE_API_KEY=sk-...` | `qwen-image-edit-plus`（`WARDROBE_DASHSCOPE_IMAGE_MODEL`） | 约 0.2 元/张 |
-| 魔搭 ModelScope API-Inference | `MODELSCOPE_API_KEY=ms-...`（魔搭的访问令牌） | 开源的 `Qwen/Qwen-Image-Edit-2509`（`WARDROBE_MODELSCOPE_IMAGE_MODEL`） | 每日免费额度内不收费；需绑定阿里云账号；高峰期要排队 |
+| 魔搭 ModelScope API-Inference | `MODELSCOPE_API_KEY=ms-...`（魔搭的访问令牌） | 开源的 `Qwen/Qwen-Image-Edit-2511`（`WARDROBE_MODELSCOPE_IMAGE_MODEL`） | 每日免费额度内不收费；需绑定阿里云账号；高峰期要排队 |
 
 - 配了多个时按 火山方舟 → 阿里云百炼 → 魔搭 的顺序选；`WARDROBE_IMAGEGEN=off` 关闭，`ark` / `dashscope` / `modelscope` 指定。
 - 入库时生成图作为衣物主图，**照片里的真实局部另存为"原照片"**（`clothes.source_image`），详情页可切换、对照查看；`image_origin` 记录生成用的服务和模型。

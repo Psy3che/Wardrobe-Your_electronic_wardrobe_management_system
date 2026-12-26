@@ -5,7 +5,7 @@
 
 - ``ark``：火山方舟 Doubao-Seedream（``/images/generations``，参考图 + 提示词）
 - ``dashscope``：阿里云百炼千问图像编辑 Qwen-Image-Edit（``/services/aigc/multimodal-generation/generation``）
-- ``modelscope``：魔搭 API-Inference 上的开源 Qwen-Image-Edit-2509（提交异步任务，再轮询 ``/tasks/{id}``）
+- ``modelscope``：魔搭 API-Inference 上的开源 Qwen-Image-Edit-2511（提交异步任务，再轮询 ``/tasks/{id}``）
 
 生成图是 AI 根据照片推测出来的，被挡住的部分、背面细节不一定与实物一致。因此入库时
 **照片里的真实局部一并保存**（``Clothes.source_image``），界面上明确标注"AI 生成的商品图"。

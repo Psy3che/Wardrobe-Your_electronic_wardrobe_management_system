@@ -78,12 +78,12 @@ class Settings(BaseSettings):
     )
     dashscope_base_url: str = "https://dashscope.aliyuncs.com/api/v1"  # 新加坡地域：https://dashscope-intl.aliyuncs.com/api/v1
     dashscope_image_model: str = "qwen-image-edit-plus"
-    # 魔搭 ModelScope API-Inference（开源 Qwen-Image-Edit-2509，异步任务）
+    # 魔搭 ModelScope API-Inference（开源 Qwen-Image-Edit-2511，异步任务）
     modelscope_api_key: str = Field(
         default="", repr=False, validation_alias=AliasChoices("MODELSCOPE_API_KEY", "WARDROBE_MODELSCOPE_API_KEY")
     )
     modelscope_base_url: str = "https://api-inference.modelscope.cn/v1"
-    modelscope_image_model: str = "Qwen/Qwen-Image-Edit-2509"
+    modelscope_image_model: str = "Qwen/Qwen-Image-Edit-2511"  # 比 2509 更忠于原图；也可改回 Qwen/Qwen-Image-Edit-2509
     modelscope_wait_seconds: float = 300.0  # 排队 + 生成的总等待时间
     imagegen_timeout_seconds: float = 120.0
     imagegen_workers: int = 4

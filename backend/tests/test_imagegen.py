@@ -113,11 +113,11 @@ def test_modelscope_async_task(settings, monkeypatch, fake_http):
     responses[settings.modelscope_base_url] = task
     responses["https://oss.example/"] = httpx.Response(200, content=_png())
     img, tag = imagegen.generate(Image.new("RGB", (600, 600)), "黑白格纹乐福鞋", "shoes")
-    assert tag == "ai:modelscope:Qwen/Qwen-Image-Edit-2509"
+    assert tag == "ai:modelscope:Qwen/Qwen-Image-Edit-2511"
     sub = calls[0]
     assert sub.url.path.endswith("/images/generations") and sub.headers["X-ModelScope-Async-Mode"] == "true"
     body = json.loads(sub.content)
-    assert body["model"] == "Qwen/Qwen-Image-Edit-2509" and body["image_url"][0].startswith("data:image/jpeg;base64,")
+    assert body["model"] == "Qwen/Qwen-Image-Edit-2511" and body["image_url"][0].startswith("data:image/jpeg;base64,")
     assert "size" not in body
     assert calls[1].url.path.endswith("/tasks/t1") and calls[1].headers["X-ModelScope-Task-Type"] == "image_generation"
     assert len(calls) == 5  # 提交 + 3 次轮询 + 下载
