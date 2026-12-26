@@ -15,7 +15,7 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="WARDROBE_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="WARDROBE_", env_file=str(BACKEND_DIR / ".env"), extra="ignore")
 
     # --- 服务 ---
     app_name: str = "Digital Wardrobe API"
