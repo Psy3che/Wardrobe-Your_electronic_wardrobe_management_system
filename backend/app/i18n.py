@@ -185,8 +185,8 @@ EN: Dict[str, str] = {
     "阿里云百炼 API 密钥无效，或未开通该图像编辑模型": "The Alibaba Model Studio API key is invalid, or the image editing model isn't enabled",
     "阿里云百炼 API 返回错误 {code}": "Alibaba Model Studio API returned error {code}",
     "阿里云百炼没有返回图片": "Alibaba Model Studio returned no image",
-    "魔搭 API 密钥无效，或账号未绑定阿里云、未开通 API-Inference":
-        "The ModelScope token is invalid, or the account isn't linked to Alibaba Cloud or enabled for API-Inference",
+    "魔搭 API 密钥无效，或账号未绑定阿里云、未开通 API-Inference（{e}）":
+        "The ModelScope token is invalid, or the account isn't linked to Alibaba Cloud or enabled for API-Inference ({e})",
     "魔搭今日免费额度已用完或请求过于频繁": "ModelScope's free quota for today is used up, or requests are too frequent",
     "魔搭 API 返回错误 {code}": "ModelScope API returned error {code}",
     "魔搭没有返回任务编号": "ModelScope returned no task ID",

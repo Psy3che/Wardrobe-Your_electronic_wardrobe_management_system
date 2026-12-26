@@ -185,7 +185,9 @@ def _generate_modelscope(client: httpx.Client, image_uri: str, prompt: str) -> I
                     json={"model": s.modelscope_image_model, "prompt": prompt, "image_url": [image_uri]},
                     headers={**auth, "X-ModelScope-Async-Mode": "true"})
     if r.status_code in (401, 403):
-        raise ImageGenError("魔搭 API 密钥无效，或账号未绑定阿里云、未开通 API-Inference")
+        detail = _error_detail(r) or r.text[:150]
+        log.warning("魔搭 API 拒绝（%s）：%s", r.status_code, detail)
+        raise ImageGenError(f"魔搭 API 密钥无效，或账号未绑定阿里云、未开通 API-Inference（{r.status_code} {detail}）")
     if r.status_code == 429:
         raise ImageGenError("魔搭今日免费额度已用完或请求过于频繁")
     if r.status_code != 200:
