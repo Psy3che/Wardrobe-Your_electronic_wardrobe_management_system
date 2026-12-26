@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import get_settings
 from .database import init_db
-from .pipeline import llm_recognition
+from .pipeline import llm_recognition, segmentation
 from .pipeline.runner import runner
 from .routers import account, auth, clothes, demo, jobs, meta, outfits, stats, usage
 
@@ -32,6 +32,10 @@ async def lifespan(_: FastAPI):
     runner.start()
     log.info("服务已启动，存储目录 %s", settings.storage_path)
     log.info("属性识别后端：%s", llm_recognition.status())
+    backends = segmentation.available_backends()
+    log.info("分割后端：%s", " → ".join(backends))
+    if backends == ["grabcut"]:
+        log.warning("未安装 rembg，分割只能用 GrabCut，衣物常被切掉一部分。请用 Python 3.13/3.14 环境安装 requirements.txt")
     yield
     runner.stop()
 
