@@ -5,6 +5,7 @@
 
 - ``ark``：火山方舟 Doubao-Seedream（``/images/generations``，参考图 + 提示词）
 - ``dashscope``：阿里云百炼千问图像编辑 Qwen-Image-Edit（``/services/aigc/multimodal-generation/generation``）
+- ``modelscope``：魔搭 API-Inference 上的开源 Qwen-Image-Edit-2509（提交异步任务，再轮询 ``/tasks/{id}``）
 
 生成图是 AI 根据照片推测出来的，被挡住的部分、背面细节不一定与实物一致。因此入库时
 **照片里的真实局部一并保存**（``Clothes.source_image``），界面上明确标注"AI 生成的商品图"。
@@ -16,6 +17,7 @@ from __future__ import annotations
 import base64
 import io
 import logging
+import time
 from typing import Optional, Tuple
 
 import httpx
@@ -38,13 +40,21 @@ def backend() -> Optional[str]:
     s = get_settings()
     if s.imagegen == "off":
         return None
-    if s.imagegen in ("ark", "dashscope"):
+    if s.imagegen != "auto":
         return s.imagegen
     if s.ark_api_key:
         return "ark"
     if s.dashscope_api_key:
         return "dashscope"
+    if s.modelscope_api_key:
+        return "modelscope"
     return None
+
+
+def _model() -> str:
+    s = get_settings()
+    return {"ark": s.ark_image_model, "dashscope": s.dashscope_image_model,
+            "modelscope": s.modelscope_image_model}.get(backend() or "", "")
 
 
 def is_configured() -> bool:
@@ -52,13 +62,10 @@ def is_configured() -> bool:
 
 
 def status() -> str:
-    s = get_settings()
     b = backend()
-    if b == "ark":
-        return f"ark:{s.ark_image_model}"
-    if b == "dashscope":
-        return f"dashscope:{s.dashscope_image_model}"
-    return "off（未配置 ARK_API_KEY 或 DASHSCOPE_API_KEY，拆分结果为直接抠图）"
+    if b:
+        return f"{b}:{_model()}"
+    return "off（未配置 ARK_API_KEY、DASHSCOPE_API_KEY 或 MODELSCOPE_API_KEY，拆分结果为直接抠图）"
 
 
 _EXTRA = {
@@ -170,6 +177,42 @@ def _generate_dashscope(client: httpx.Client, image_uri: str, prompt: str) -> Im
     return _download(client, url)
 
 
+def _generate_modelscope(client: httpx.Client, image_uri: str, prompt: str) -> Image.Image:
+    s = get_settings()
+    base = s.modelscope_base_url.rstrip("/")
+    auth = {"Authorization": f"Bearer {s.modelscope_api_key}"}
+    r = client.post(f"{base}/images/generations",
+                    json={"model": s.modelscope_image_model, "prompt": prompt, "image_url": [image_uri]},
+                    headers={**auth, "X-ModelScope-Async-Mode": "true"})
+    if r.status_code in (401, 403):
+        raise ImageGenError("魔搭 API 密钥无效，或账号未绑定阿里云、未开通 API-Inference")
+    if r.status_code == 429:
+        raise ImageGenError("魔搭今日免费额度已用完或请求过于频繁")
+    if r.status_code != 200:
+        raise ImageGenError(f"魔搭 API 返回错误 {r.status_code} {_error_detail(r)}".strip())
+    task_id = r.json().get("task_id")
+    if not task_id:
+        raise ImageGenError("魔搭没有返回任务编号")
+    deadline = time.monotonic() + s.modelscope_wait_seconds
+    while True:
+        p = client.get(f"{base}/tasks/{task_id}", headers={**auth, "X-ModelScope-Task-Type": "image_generation"})
+        if p.status_code != 200:
+            raise ImageGenError(f"魔搭 API 返回错误 {p.status_code} {_error_detail(p)}".strip())
+        j = p.json()
+        st = j.get("task_status")
+        if st == "SUCCEED":
+            imgs = j.get("output_images") or []
+            if not imgs:
+                raise ImageGenError("魔搭没有返回图片")
+            return _download(client, imgs[0])
+        if st == "FAILED":
+            err = j.get("errors") if isinstance(j.get("errors"), dict) else {}
+            raise ImageGenError(f"魔搭生成失败 {err.get('message') or err.get('code') or ''}".strip())
+        if time.monotonic() > deadline:
+            raise ImageGenError("生成商品图超时")
+        time.sleep(3)
+
+
 def generate(photo_crop: Image.Image, description: str, category: Optional[str]) -> Tuple[Image.Image, str]:
     """返回 (白底商品图, 生成方式标识)。失败抛 ImageGenError。"""
     b = backend()
@@ -180,10 +223,10 @@ def generate(photo_crop: Image.Image, description: str, category: Optional[str])
     uri = _encode(photo_crop)
     try:
         with httpx.Client(timeout=s.imagegen_timeout_seconds) as client:
-            img = _generate_ark(client, uri, prompt) if b == "ark" else _generate_dashscope(client, uri, prompt)
+            fn = {"ark": _generate_ark, "dashscope": _generate_dashscope, "modelscope": _generate_modelscope}[b]
+            img = fn(client, uri, prompt)
     except httpx.TimeoutException as e:
         raise ImageGenError("生成商品图超时") from e
     except httpx.HTTPError as e:
         raise ImageGenError("无法连接商品图生成服务") from e
-    model = s.ark_image_model if b == "ark" else s.dashscope_image_model
-    return img, f"ai:{b}:{model}"
+    return img, f"ai:{b}:{_model()}"

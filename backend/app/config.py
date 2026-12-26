@@ -67,8 +67,8 @@ class Settings(BaseSettings):
     )
 
     # --- 商品图生成（穿搭照拆分后，把每件单品重新生成为白底商品图）---
-    # auto：有 ARK_API_KEY 用火山方舟 Seedream，否则有 DASHSCOPE_API_KEY 用阿里云百炼千问图像编辑；off：不生成
-    imagegen: Literal["auto", "ark", "dashscope", "off"] = "auto"
+    # auto：按 ARK_API_KEY → DASHSCOPE_API_KEY → MODELSCOPE_API_KEY 的顺序，用第一个配置了的；off：不生成
+    imagegen: Literal["auto", "ark", "dashscope", "modelscope", "off"] = "auto"
     ark_api_key: str = Field(default="", repr=False, validation_alias=AliasChoices("ARK_API_KEY", "WARDROBE_ARK_API_KEY"))
     ark_base_url: str = "https://ark.cn-beijing.volces.com/api/v3"
     ark_image_model: str = "doubao-seedream-5-5-261028"  # 也可填推理接入点 ID（ep-...）
@@ -78,6 +78,13 @@ class Settings(BaseSettings):
     )
     dashscope_base_url: str = "https://dashscope.aliyuncs.com/api/v1"  # 新加坡地域：https://dashscope-intl.aliyuncs.com/api/v1
     dashscope_image_model: str = "qwen-image-edit-plus"
+    # 魔搭 ModelScope API-Inference（开源 Qwen-Image-Edit-2509，异步任务）
+    modelscope_api_key: str = Field(
+        default="", repr=False, validation_alias=AliasChoices("MODELSCOPE_API_KEY", "WARDROBE_MODELSCOPE_API_KEY")
+    )
+    modelscope_base_url: str = "https://api-inference.modelscope.cn/v1"
+    modelscope_image_model: str = "Qwen/Qwen-Image-Edit-2509"
+    modelscope_wait_seconds: float = 300.0  # 排队 + 生成的总等待时间
     imagegen_timeout_seconds: float = 120.0
     imagegen_workers: int = 4
 

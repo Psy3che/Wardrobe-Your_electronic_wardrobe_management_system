@@ -52,7 +52,7 @@ h1{font-size:1.6rem}h2{font-size:1.15rem;margin-top:1.8em}</style></head><body>
 <h2>数据用途</h2>
 <p>仅用于为你提供衣物整理、检索、搭配推荐与使用统计功能，以及（在匿名、汇总的前提下）评估算法效果。不用于广告，不涉及任何商业用途。</p>
 <h2>AI 属性识别</h2>
-<p>部署方开启 AI 识别后，系统会把<strong>去除背景后的衣物抠图</strong>（不含原图背景、人物与位置等元数据）发送给所配置的视觉大模型服务（Anthropic 的 Claude 或 DeepSeek），用来判断类别、颜色和季节。使用「从穿搭照拆分」时，整张照片会发送给视觉大模型来找出单品；若部署方还开启了 AI 商品图，照片中每件单品所在的局部会发送给所配置的图像生成服务（火山方舟或阿里云百炼），用来生成白底商品图。除此之外，原图与其他个人数据不会发送。传输内容的处理与保存遵循该服务商的 API 条款。未开启时，识别完全在本服务器上完成。</p>
+<p>部署方开启 AI 识别后，系统会把<strong>去除背景后的衣物抠图</strong>（不含原图背景、人物与位置等元数据）发送给所配置的视觉大模型服务（Anthropic 的 Claude 或 DeepSeek），用来判断类别、颜色和季节。使用「从穿搭照拆分」时，整张照片会发送给视觉大模型来找出单品；若部署方还开启了 AI 商品图，照片中每件单品所在的局部会发送给所配置的图像生成服务（火山方舟、阿里云百炼或魔搭 ModelScope），用来生成白底商品图。除此之外，原图与其他个人数据不会发送。传输内容的处理与保存遵循该服务商的 API 条款。未开启时，识别完全在本服务器上完成。</p>
 <h2>访问控制</h2>
 <p>所有接口均需登录令牌；图片只能通过鉴权接口读取，不存在公开直链；传输全程使用 HTTPS。</p>
 <h2>保存期限与删除</h2>
@@ -78,7 +78,7 @@ h1{font-size:1.6rem}h2{font-size:1.15rem;margin-top:1.8em}</style></head><body>
 <h2>How the data is used</h2>
 <p>Only to provide wardrobe organization, search, outfit suggestions and usage statistics, and, anonymized and aggregated, to evaluate the algorithms. It is not used for advertising or any commercial purpose.</p>
 <h2>AI attribute recognition</h2>
-<p>If the operator turns on AI recognition, the <strong>background-removed garment cutout</strong> (without the original background, people or metadata such as location) is sent to the configured vision model service (Anthropic's Claude or DeepSeek) to determine category, color and season. When you use "Split an outfit photo", the whole photo is sent to the vision model to find the items; if the operator has also turned on AI product shots, the region of the photo around each item is sent to the configured image generation service (Volcengine Ark or Alibaba Model Studio) to create a product shot on white. Apart from that, original photos and other personal data are not sent. The provider processes and stores what it receives under its API terms. When AI recognition is off, recognition runs entirely on this server.</p>
+<p>If the operator turns on AI recognition, the <strong>background-removed garment cutout</strong> (without the original background, people or metadata such as location) is sent to the configured vision model service (Anthropic's Claude or DeepSeek) to determine category, color and season. When you use "Split an outfit photo", the whole photo is sent to the vision model to find the items; if the operator has also turned on AI product shots, the region of the photo around each item is sent to the configured image generation service (Volcengine Ark, Alibaba Model Studio or ModelScope) to create a product shot on white. Apart from that, original photos and other personal data are not sent. The provider processes and stores what it receives under its API terms. When AI recognition is off, recognition runs entirely on this server.</p>
 <h2>Access control</h2>
 <p>Every API call requires a sign-in token. Images can only be read through authenticated endpoints; there are no public links. All traffic uses HTTPS.</p>
 <h2>Retention and deletion</h2>

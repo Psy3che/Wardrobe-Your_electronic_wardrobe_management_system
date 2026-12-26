@@ -49,6 +49,7 @@ def settings(monkeypatch):
     monkeypatch.setattr(s, "imagegen", "auto")
     monkeypatch.setattr(s, "ark_api_key", "")
     monkeypatch.setattr(s, "dashscope_api_key", "")
+    monkeypatch.setattr(s, "modelscope_api_key", "")
     return s
 
 
@@ -95,6 +96,41 @@ def test_dashscope_request_and_url_response(settings, monkeypatch, fake_http):
     assert content[0]["image"].startswith("data:image/jpeg;base64,") and "蓝色耳环" in content[1]["text"]
     assert body["parameters"]["watermark"] is False and body["parameters"]["n"] == 1
     assert calls[1].url.host == "oss.example"
+
+
+def test_modelscope_async_task(settings, monkeypatch, fake_http):
+    calls, responses = fake_http
+    monkeypatch.setattr(settings, "modelscope_api_key", "ms-key")
+    monkeypatch.setattr(imagegen.time, "sleep", lambda _: None)
+    assert imagegen.backend() == "modelscope"
+    polls = iter(["PENDING", "RUNNING", "SUCCEED"])
+
+    def task(req):
+        if req.method == "POST":
+            return httpx.Response(200, json={"task_id": "t1", "request_id": "r"})
+        st = next(polls)
+        return httpx.Response(200, json={"task_status": st, "output_images": ["https://oss.example/o.png"] if st == "SUCCEED" else []})
+    responses[settings.modelscope_base_url] = task
+    responses["https://oss.example/"] = httpx.Response(200, content=_png())
+    img, tag = imagegen.generate(Image.new("RGB", (600, 600)), "黑白格纹乐福鞋", "shoes")
+    assert tag == "ai:modelscope:Qwen/Qwen-Image-Edit-2509"
+    sub = calls[0]
+    assert sub.url.path.endswith("/images/generations") and sub.headers["X-ModelScope-Async-Mode"] == "true"
+    body = json.loads(sub.content)
+    assert body["model"] == "Qwen/Qwen-Image-Edit-2509" and body["image_url"][0].startswith("data:image/jpeg;base64,")
+    assert "size" not in body
+    assert calls[1].url.path.endswith("/tasks/t1") and calls[1].headers["X-ModelScope-Task-Type"] == "image_generation"
+    assert len(calls) == 5  # 提交 + 3 次轮询 + 下载
+
+    polls2 = iter(["FAILED"])
+    responses[settings.modelscope_base_url] = lambda req: (
+        httpx.Response(200, json={"task_id": "t2"}) if req.method == "POST"
+        else httpx.Response(200, json={"task_status": next(polls2), "errors": {"message": "content moderation"}}))
+    with pytest.raises(imagegen.ImageGenError, match="content moderation"):
+        imagegen.generate(Image.new("RGB", (600, 600)), "x", "top")
+    responses[settings.modelscope_base_url] = httpx.Response(429, json={})
+    with pytest.raises(imagegen.ImageGenError, match="免费额度"):
+        imagegen.generate(Image.new("RGB", (600, 600)), "x", "top")
 
 
 def test_errors_are_reported(settings, monkeypatch, fake_http):
