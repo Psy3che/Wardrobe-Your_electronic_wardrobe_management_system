@@ -84,7 +84,9 @@ class Settings(BaseSettings):
     )
     modelscope_base_url: str = "https://api-inference.modelscope.cn/v1"
     modelscope_image_model: str = "Qwen/Qwen-Image-Edit-2511"  # 比 2509 更忠于原图；也可改回 Qwen/Qwen-Image-Edit-2509
-    modelscope_wait_seconds: float = 300.0  # 排队 + 生成的总等待时间
+    modelscope_wait_seconds: float = 600.0  # 单件排队 + 生成的总等待时间
+    # 免费服务同时提交多个任务时排队很久、容易超时，默认一次只提交一件，其余在本机排队
+    modelscope_concurrency: int = 1
     imagegen_timeout_seconds: float = 120.0
     imagegen_workers: int = 4
 

@@ -206,6 +206,20 @@ def test_parse_generates_product_images_and_keeps_photo(client, user, monkeypatc
     assert any("Volcengine" in (i["gen_error"] or "") for i in en["items"])
     assert sorted(c for _, c, _ in seen) == ["bag", "top"]
 
+    # 失败的那件可以重试；这次让它成功
+    def ok(crop, desc, cat, others=()):
+        return Image.new("RGB", (512, 512), "white"), "ai:ark:test-model"
+    monkeypatch.setattr(imagegen, "generate", ok)
+    bag = next(i["index"] for i in done["items"] if i["category"] == "bag")
+    assert client.post(f"/parse/{pid}/regenerate/{bag}", headers=h).status_code == 200
+    again = _wait_gen(client, h, pid)
+    assert all(i["gen_status"] == "done" for i in again["items"])
+    assert client.post(f"/parse/{pid}/regenerate/99", headers=h).status_code == 422
+    # 再让它失败一次，验证失败件确认时退回直接抠图
+    monkeypatch.setattr(imagegen, "generate", fake_generate)
+    client.post(f"/parse/{pid}/regenerate/{bag}", headers=h)
+    _wait_gen(client, h, pid)
+
     out = client.post(f"/parse/{pid}/confirm", headers=h, json={"indices": [0, 1]}).json()
     wait_jobs()
     items = [client.get(f"/clothes/{a['clothes_id']}", headers=h).json() for a in out["accepted"]]

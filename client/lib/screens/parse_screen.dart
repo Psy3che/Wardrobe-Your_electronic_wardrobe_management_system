@@ -332,6 +332,11 @@ class _ParseScreenState extends State<ParseScreen> with SingleTickerProviderStat
                   child: Text(tr('「{name}」商品图生成失败，已改用照片抠图：{e}', {'name': _label(f), 'e': f.genError ?? ''}),
                       style: TextStyle(fontSize: 13, color: cs.error)),
                 ),
+                TextButton(
+                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                  onPressed: () => _regenerate(r, f),
+                  child: Text(tr('重试')),
+                ),
               ]),
             ),
           const SizedBox(height: 16),
@@ -395,6 +400,17 @@ class _ParseScreenState extends State<ParseScreen> with SingleTickerProviderStat
     if (p.category == null) return tr('待识别');
     final sep = spacedLanguage ? ' ' : '';
     return p.color != null ? '${colorName(p.color)}$sep${categoryName(p.category)}' : categoryName(p.category);
+  }
+
+  Future<void> _regenerate(ParseResult r, ParsedPiece p) async {
+    try {
+      final fresh = await _api.regenerateParse(r.parseId, p.index);
+      if (!mounted || _result?.parseId != r.parseId) return;
+      setState(() => _result = fresh);
+      _startPolling();
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message, error: true);
+    }
   }
 
   int _pendingSelected(ParseResult r) => r.items.where((e) => e.generating && _selected.contains(e.index)).length;

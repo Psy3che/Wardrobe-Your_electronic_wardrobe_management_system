@@ -168,6 +168,9 @@ class ApiClient {
   Future<ParseResult> getParse(String parseId) async =>
       ParseResult.fromJson(await get('/parse/$parseId') as Map<String, dynamic>);
 
+  Future<ParseResult> regenerateParse(String parseId, int index) async =>
+      ParseResult.fromJson(await post('/parse/$parseId/regenerate/$index') as Map<String, dynamic>);
+
   Future<UploadResult> confirmParse(String parseId, List<int> indices) async =>
       UploadResult.fromJson(await post('/parse/$parseId/confirm', {'indices': indices}) as Map<String, dynamic>);
 

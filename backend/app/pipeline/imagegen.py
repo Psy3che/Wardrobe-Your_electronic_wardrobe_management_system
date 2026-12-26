@@ -17,6 +17,7 @@ from __future__ import annotations
 import base64
 import io
 import logging
+import threading
 import time
 from typing import Optional, Sequence, Tuple
 
@@ -242,6 +243,20 @@ def _generate_modelscope(client: httpx.Client, image_uri: str, prompt: str) -> I
         time.sleep(3)
 
 
+_limits: dict = {}
+_limits_lock = threading.Lock()
+
+
+def _limit(b: str) -> Optional[threading.BoundedSemaphore]:
+    n = get_settings().modelscope_concurrency if b == "modelscope" else 0
+    if n <= 0:
+        return None
+    with _limits_lock:
+        if b not in _limits:
+            _limits[b] = threading.BoundedSemaphore(n)
+        return _limits[b]
+
+
 def generate(photo_crop: Image.Image, description: str, category: Optional[str],
              others: Sequence[str] = ()) -> Tuple[Image.Image, str]:
     """返回 (白底商品图, 生成方式标识)。失败抛 ImageGenError。"""
@@ -254,7 +269,12 @@ def generate(photo_crop: Image.Image, description: str, category: Optional[str],
     try:
         with httpx.Client(timeout=s.imagegen_timeout_seconds) as client:
             fn = {"ark": _generate_ark, "dashscope": _generate_dashscope, "modelscope": _generate_modelscope}[b]
-            img = fn(client, uri, prompt)
+            sem = _limit(b)
+            if sem is None:
+                img = fn(client, uri, prompt)
+            else:
+                with sem:
+                    img = fn(client, uri, prompt)
     except httpx.TimeoutException as e:
         raise ImageGenError("生成商品图超时") from e
     except httpx.HTTPError as e:

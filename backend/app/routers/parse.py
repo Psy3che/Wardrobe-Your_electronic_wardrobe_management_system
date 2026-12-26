@@ -242,6 +242,24 @@ def get_parse(parse_id: str, user: User = Depends(get_current_user)):
     return _out(parse_id, d, json.loads((d / "meta.json").read_text()))
 
 
+@router.post("/{parse_id}/regenerate/{index}", response_model=ParseOut, summary="重新生成某件单品的商品图")
+def regenerate(parse_id: str, index: int, user: User = Depends(get_current_user)):
+    d = _draft_dir(user.id, parse_id)
+    meta = json.loads((d / "meta.json").read_text())
+    it = next((x for x in meta["items"] if x["index"] == index), None)
+    if it is None:
+        raise HTTPException(422, "选择的单品不存在")
+    if not imagegen.is_configured():
+        raise HTTPException(409, "未配置商品图生成服务")
+    if _gen_status(d, index).get("status") != "pending":
+        others = [o.get("description") or "" for o in meta["items"] if o["index"] != index]
+        for f in (f"{index}_gen.jpg", f"{index}_preview_gen.jpg"):
+            (d / f).unlink(missing_ok=True)
+        _write_status(d, index, {"status": "pending"})
+        _pool().submit(_gen_job, d, it, others)
+    return _out(parse_id, d, meta)
+
+
 @router.get("/{parse_id}/preview/{index}", summary="单品预览图（白底，需鉴权）")
 def preview(parse_id: str, index: int, user: User = Depends(get_current_user)):
     d = _draft_dir(user.id, parse_id)
